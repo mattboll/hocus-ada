@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(memoire/**)",
+      "Edit(memoire/**)",
+      "Bash(outils/rappel *)",
+      "Bash(./outils/rappel *)",
+      "Bash(date)",
+      "Bash(date *)"
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+memoire/
+__pycache__/
+/assistant
+/assistant-door-slack
+/doors/desktop/assistant-door-desktop/assistant-door-desktop
+/dist/

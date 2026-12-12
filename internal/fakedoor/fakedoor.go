@@ -1,0 +1,145 @@
+// Package fakedoor is a fake door for tests: the test binary plays it when started as
+// assistant-door-fake. It says it is ready, records every command it receives, and sends the
+// events a test drops in its folder. A package that uses it calls Main first in its TestMain.
+package fakedoor
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mattboll/hocus-ada/internal/door"
+)
+
+const dirEnv = "FAKE_DOOR_DIR"
+
+// Door is a fake door put on PATH for one test.
+type Door struct{ Dir string }
+
+// Install puts the fake door, named assistant-door-fake, first on PATH for the test t.
+func Install(t testing.TB) *Door {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	for _, d := range []string{bin, filepath.Join(dir, "out")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(exe, filepath.Join(bin, "assistant-door-fake")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(dirEnv, dir)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	return &Door{Dir: dir}
+}
+
+// Send makes the door send an event.
+func (d *Door) Send(t testing.TB, e door.Event) {
+	t.Helper()
+	b, _ := json.Marshal(e)
+	name := fmt.Sprintf("%020d", time.Now().UnixNano())
+	tmp := filepath.Join(d.Dir, "out", "."+name)
+	os.WriteFile(tmp, b, 0o600)
+	if err := os.Rename(tmp, filepath.Join(d.Dir, "out", name+".json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Kill makes the running door exit.
+func (d *Door) Kill(t testing.TB) {
+	os.WriteFile(filepath.Join(d.Dir, "die"), nil, 0o600)
+}
+
+// Received returns the commands the door received, in order, across its restarts.
+func (d *Door) Received(t testing.TB) []door.Command {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(d.Dir, "received.jsonl"))
+	var out []door.Command
+	for _, l := range strings.Split(string(b), "\n") {
+		var c door.Command
+		if json.Unmarshal([]byte(l), &c) == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// SetUp returns the configuration folder the door's setup was given, or "".
+func (d *Door) SetUp() string {
+	b, _ := os.ReadFile(filepath.Join(d.Dir, "setup"))
+	return string(b)
+}
+
+// Starts returns how many times the door was started.
+func (d *Door) Starts() int {
+	b, _ := os.ReadFile(filepath.Join(d.Dir, "starts"))
+	return len(b)
+}
+
+// WaitFor waits until cond holds on the received commands.
+func (d *Door) WaitFor(t testing.TB, what string, cond func([]door.Command) bool) []door.Command {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if r := d.Received(t); cond(r) {
+			return r
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s; received %+v", what, d.Received(t))
+	return nil
+}
+
+// Main plays the fake door when the test binary was started as assistant-door-fake.
+func Main() {
+	if filepath.Base(os.Args[0]) != "assistant-door-fake" {
+		return
+	}
+	dir := os.Getenv(dirEnv)
+	if len(os.Args) > 2 && os.Args[1] == "setup" {
+		os.WriteFile(filepath.Join(dir, "setup"), []byte(os.Args[2]), 0o600)
+		os.Exit(0)
+	}
+	f, _ := os.OpenFile(filepath.Join(dir, "starts"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f.Write([]byte("x"))
+	f.Close()
+	os.Remove(filepath.Join(dir, "die"))
+	enc := json.NewEncoder(os.Stdout)
+	enc.Encode(door.Event{Type: door.Ready})
+	go func() {
+		rec, _ := os.OpenFile(filepath.Join(dir, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		sc := bufio.NewScanner(os.Stdin)
+		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
+		for sc.Scan() {
+			rec.Write(append(sc.Bytes(), '\n'))
+		}
+		os.Exit(0)
+	}()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "die")); err == nil {
+			os.Exit(1)
+		}
+		names, _ := filepath.Glob(filepath.Join(dir, "out", "*.json"))
+		sort.Strings(names)
+		for _, n := range names {
+			b, err := os.ReadFile(n)
+			if err == nil {
+				os.Stdout.Write(append(b, '\n'))
+			}
+			os.Remove(n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

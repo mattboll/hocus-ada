@@ -1,0 +1,28 @@
+#!/bin/sh
+# rappel "AAAA-MM-JJ HH:MM" "texte" : une notification à ce moment-là, par
+# un minuteur de la session (systemd), sans modèle.
+# rappel liste | rappel annule ID
+set -eu
+case "${1:-}" in
+  liste)
+    systemctl --user list-timers --all --no-legend 'secretaire-rappel-*' 2>/dev/null | awk '{print}' || true
+    exit 0 ;;
+  annule)
+    id=${2:?"quel rappel ? (rappel liste)"}
+    systemctl --user stop "secretaire-rappel-$id.timer"
+    echo "rappel $id annulé"
+    exit 0 ;;
+  ""|-h|--help)
+    echo 'usage: rappel "AAAA-MM-JJ HH:MM" "texte" | rappel liste | rappel annule ID' >&2
+    exit 2 ;;
+esac
+quand=$1
+texte=${2:?"quel texte ?"}
+# The moment must parse and lie in the future.
+then=$(date -d "$quand" +%s) || { echo "date illisible : $quand" >&2; exit 2; }
+[ "$then" -gt "$(date +%s)" ] || { echo "ce moment est déjà passé : $quand" >&2; exit 2; }
+id=$(date +%s)-$$
+systemd-run --user --quiet --collect --unit "secretaire-rappel-$id" \
+  --on-calendar="$(date -d "$quand" '+%Y-%m-%d %H:%M:00')" --timer-property=AccuracySec=1s \
+  notify-send --app-name="Secrétaire" --urgency=normal "Rappel" "$texte"
+echo "rappel $id : $(date -d "$quand" '+%A %-d %B à %H:%M') · $texte"

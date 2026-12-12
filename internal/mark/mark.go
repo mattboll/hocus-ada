@@ -1,0 +1,319 @@
+// Package mark decides, before each call of a run that holds her folder, whether the call reads
+// outside content, and what a run that read some may no longer do (docs/architecture.md § 3.2).
+//
+// The operator's run is marked at its first such call, and stays marked until its session ends
+// (after the dream). A marked run writes only in memory/outside/, and gives an agent or a web run
+// nothing but the person's message: what it read could steer those. A clean run (the dream,
+// the digest) is refused any call that would mark it.
+package mark
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/mattboll/hocus-ada/internal/door"
+	"github.com/mattboll/hocus-ada/internal/home"
+	"github.com/mattboll/hocus-ada/internal/journal"
+	"github.com/mattboll/hocus-ada/internal/resources"
+)
+
+// OutsideDir is where a marked run keeps what it wants to remember, relative to her folder: no
+// clean run reads it.
+const OutsideDir = "memory/outside"
+
+// DeskTool is the engine's tool that drives the desktop: its answer is what a run saw on the
+// screen, outside content.
+const DeskTool = "mcp__assistant__desk"
+
+// The engine's own servers, as the operator's run names them: they read nothing from outside but
+// the desk's answer.
+var engineServers = []string{"assistant", "assistant-ask"}
+
+// Call is a call as Claude Code gives it to a PreToolUse hook.
+type Call struct {
+	Tool  string          `json:"tool_name"`
+	Input json.RawMessage `json:"tool_input"`
+	Cwd   string          `json:"cwd"`
+}
+
+// ParseCall reads a call from the hook's standard input.
+func ParseCall(b []byte) (Call, error) {
+	var c Call
+	if err := json.Unmarshal(b, &c); err != nil || c.Tool == "" {
+		return c, errors.New("the engine could not read the call")
+	}
+	return c, nil
+}
+
+func (c Call) args() map[string]any {
+	m := map[string]any{}
+	if len(c.Input) > 0 {
+		json.Unmarshal(c.Input, &m)
+	}
+	return m
+}
+
+func (c Call) str(key string) string {
+	s, _ := c.args()[key].(string)
+	return s
+}
+
+// target is the path a file tool works on, absolute and with its links resolved as far as they
+// exist; "" for a call that is not a file tool's.
+func (c Call) target(p home.Paths) string {
+	var path string
+	switch c.Tool {
+	case "Read", "Edit", "MultiEdit", "Write":
+		path = c.str("file_path")
+	case "NotebookEdit":
+		path = c.str("notebook_path")
+	case "Grep", "Glob":
+		path = c.str("path")
+		if path == "" {
+			path = "."
+		}
+	default:
+		return ""
+	}
+	if path == "" {
+		return ""
+	}
+	if !filepath.IsAbs(path) {
+		base := c.Cwd
+		if base == "" {
+			base = p.Home
+		}
+		path = filepath.Join(base, path)
+	}
+	return resolve(filepath.Clean(path))
+}
+
+// resolve follows the links of path's longest part that exists.
+func resolve(path string) string {
+	rest := ""
+	for cur := path; ; cur = filepath.Dir(cur) {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(r, rest)
+		}
+		if cur == filepath.Dir(cur) {
+			return path
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+	}
+}
+
+// places are the paths whose reading is reading outside content: memory/outside/ when it holds
+// anything, and each day of your journal with an entry of a marked run.
+func places(p home.Paths) ([]string, error) {
+	var out []string
+	dir := filepath.Join(p.Home, OutsideDir)
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		out = append(out, resolve(dir))
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	files, err := journal.MarkedFiles(journal.OpenYours(p).Dir())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		out = append(out, resolve(f))
+	}
+	return out, nil
+}
+
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// ServerTool splits a call of a server's tool, other than the engine's own servers, into its
+// server and its tool.
+func ServerTool(name string) (server, tool string, ok bool) {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return "", "", false
+	}
+	server, tool, ok = strings.Cut(rest, "__")
+	if !ok || tool == "" || slices.Contains(engineServers, server) {
+		return "", "", false
+	}
+	return server, tool, true
+}
+
+// Reads says whether the call reads outside content: a file tool on a place that holds some
+// (whether it reads it or lists it), a server's tool other than the engine's unless the call names
+// one of the person's own resources on that server (read "you", § 3.2), the desk, the web, a
+// shell.
+// Writing a file reads nothing; editing one shows what it held.
+func Reads(p home.Paths, c Call) (bool, error) {
+	if c.Tool == "WebFetch" || c.Tool == "WebSearch" || c.Tool == "Bash" {
+		return true, nil
+	}
+	if c.Tool == DeskTool {
+		// What the desk run saw on the screen comes back to her (§ 3.10).
+		return true, nil
+	}
+	if rest, ok := strings.CutPrefix(c.Tool, "mcp__"); ok {
+		server, _, _ := strings.Cut(rest, "__")
+		if slices.Contains(engineServers, server) {
+			return false, nil
+		}
+		mine, err := namesTheirs(p.Home, server, c)
+		return !mine, err
+	}
+	if c.Tool == "Write" {
+		return false, nil
+	}
+	t := c.target(p)
+	if t == "" {
+		return false, nil
+	}
+	// A file outside her folder is the person's, or another program's: outside content.
+	if !within(t, resolve(p.Home)) {
+		return true, nil
+	}
+	ps, err := places(p)
+	if err != nil {
+		return true, err
+	}
+	for _, place := range ps {
+		if within(t, place) || within(place, t) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// namesTheirs says whether a call of a server's tool names one of the person's own resources on
+// that server: one of its arguments' values, at any depth, is the id of a resource read "you". Such
+// a call reads what only they write: it does not mark her (§ 3.2), as a use did not.
+func namesTheirs(homeDir, server string, c Call) (bool, error) {
+	rs, err := resources.Load(homeDir)
+	if err != nil {
+		return false, err
+	}
+	var args any
+	if len(c.Input) > 0 && json.Unmarshal(c.Input, &args) != nil {
+		return false, nil
+	}
+	for _, r := range rs {
+		if r.Server == server && r.Read == resources.ReadYou && names(args, r.ID) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// names says whether one of v's values, at any depth, is id.
+func names(v any, id string) bool {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x) == id
+	case []any:
+		for _, e := range x {
+			if names(e, id) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, e := range x {
+			if names(e, id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// FileRefused says why her run may not make a call of a file tool outside her folder, or "" when
+// it may: only reading, searching or listing the folders of `files` (docs/architecture.md § 3.2).
+// Target is the file or folder a built-in tool's call names, resolved; "" for any other call.
+func (c Call) Target(p home.Paths) string { return c.target(p) }
+
+func FileRefused(p home.Paths, c Call, folders []string) string {
+	t := c.target(p)
+	if t == "" || within(t, resolve(p.Home)) {
+		return ""
+	}
+	if c.Tool == "Read" || c.Tool == "Grep" || c.Tool == "Glob" {
+		for _, f := range folders {
+			if within(t, f) {
+				return ""
+			}
+		}
+		return "The engine refuses: outside your folder you read only the folders the person gave you, and " +
+			t + " is not in one. Tell them, if it matters, which folder you need: you can propose it (kind: access)."
+	}
+	return "The engine refuses: outside your folder you write nothing; " + t + " is not yours."
+}
+
+// Refused says why a marked run may not make the call, or "" when it may.
+func Refused(p home.Paths, c Call) string {
+	const why = "This conversation read outside content: until it ends, after tonight's dream, "
+	switch c.Tool {
+	case "Edit", "MultiEdit", "Write", "NotebookEdit":
+		if t := c.target(p); t == "" || !within(t, resolve(filepath.Join(p.Home, OutsideDir))) {
+			return why + "you write only in " + OutsideDir + "/. Write there what you want to remember. " +
+				"What you read from outside reaches the person's notes only through their own words: " +
+				"if they want it there, they say it in a new thread, which starts clean."
+		}
+	case "mcp__assistant__start_agent":
+		// An agent gets the person's message as they wrote it, never words of hers (§ 3.6).
+		var q struct {
+			Instruction string `json:"instruction"`
+		}
+		if json.Unmarshal(c.Input, &q) != nil || strings.TrimSpace(q.Instruction) != "" {
+			return why + "an agent gets the person's message as they wrote it, nothing of yours: call start_agent with the " +
+				"project alone. If their message is not the instruction, they can give it in their own words, in a new thread."
+		}
+	case "mcp__assistant__read":
+		// A web run gets the person's message as they wrote it, never words of hers (§ 3.3).
+		var q struct {
+			Brief   string   `json:"brief"`
+			Targets []string `json:"targets"`
+		}
+		if json.Unmarshal(c.Input, &q) != nil || strings.TrimSpace(q.Brief) != "" || len(q.Targets) > 0 {
+			return why + "a web run gets the person's message as they wrote it, nothing of yours: call read with the skill alone. " +
+				"If their message is not the search, they can ask for it in their own words, in a new thread."
+		}
+	}
+	return ""
+}
+
+// Hook is the command Claude Code runs before each call of the operator's run in a thread: it
+// marks the session at its first read of outside content, and narrows what it may do after.
+func Hook(p home.Paths, thread, session string) (string, error) {
+	if !door.ValidThread(thread) || !sessionRE.MatchString(session) {
+		return "", errors.New("a hook names a thread and a session")
+	}
+	h, err := engine(p)
+	return h + " operator " + thread + " " + session, err
+}
+
+// CleanHook is the command run before each call of a run that must stay clean: the dream, the
+// digest. It refuses every call that would read outside content.
+func CleanHook(p home.Paths) (string, error) {
+	h, err := engine(p)
+	return h + " clean", err
+}
+
+var sessionRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ValidSession says whether id can be a session's id in a hook.
+func ValidSession(id string) bool { return sessionRE.MatchString(id) }
+
+func engine(p home.Paths) (string, error) {
+	for _, s := range []string{p.Engine, p.Home} {
+		if s == "" || strings.ContainsAny(s, "'\n") {
+			return "", fmt.Errorf("%q cannot be given to a hook", s)
+		}
+	}
+	return "'" + p.Engine + "' hook-mark '" + p.Home + "'", nil
+}

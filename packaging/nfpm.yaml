@@ -1,0 +1,55 @@
+# The Debian package of the engine, the Slack door and the desktop window. packaging/deb.sh builds
+# it, by hand or on a release (README, "Install from a package").
+name: assistant
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: none
+section: utils
+priority: optional
+maintainer: mattboll <mattboll@users.noreply.github.com>
+homepage: https://github.com/mattboll/hocus-ada
+license: MIT
+description: |-
+  A personal assistant who learns from the person she works for
+  The engine (assistant), the Slack door and the desktop window. She runs on the
+  person's Claude subscription through Claude Code, installed apart.
+depends:
+  - git
+  - libc6
+  # The window, and the libraries its windowing toolkit opens as it starts.
+  - libgl1
+  - libx11-6
+  - libxcursor1
+  - libxrandr2
+  - libxinerama1
+  - libxi6
+  - libxxf86vm1
+  - libwayland-client0
+  - libwayland-cursor0
+  - libwayland-egl1
+  - libxkbcommon0
+contents:
+  # In /usr/bin, root's: out of every run's writable paths (I21). The doors are found next to the
+  # engine.
+  - src: dist/bin/assistant
+    dst: /usr/bin/assistant
+    file_info: {mode: 0755}
+  - src: dist/bin/assistant-door-slack
+    dst: /usr/bin/assistant-door-slack
+    file_info: {mode: 0755}
+  - src: dist/bin/assistant-door-desktop
+    dst: /usr/bin/assistant-door-desktop
+    file_info: {mode: 0755}
+  # The window among the applications and at login, under the names `assistant-door-desktop setup`
+  # uses: a person's own entries replace these.
+  - src: packaging/assistant-desktop.desktop
+    dst: /usr/share/applications/assistant-desktop.desktop
+    file_info: {mode: 0644}
+  - src: packaging/assistant-desktop.desktop
+    dst: /etc/xdg/autostart/assistant-desktop.desktop
+    type: config
+    file_info: {mode: 0644}
+  - src: doors/desktop/assistant-door-desktop/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/assistant-desktop.svg
+    file_info: {mode: 0644}
