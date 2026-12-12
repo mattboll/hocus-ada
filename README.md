@@ -24,7 +24,7 @@ are in English.
 ## Getting started
 
 You need Claude Code (signed in to your account), git, `bwrap` and `socat` (the Linux sandbox),
-and `notify-send`. On Debian or Ubuntu (amd64), install the package of the
+ripgrep (it reads the folders you give her for files that hold a secret), and `notify-send`. On Debian or Ubuntu (amd64), install the package of the
 [latest release](https://github.com/mattboll/hocus-ada/releases): the engine, the Slack door and
 the desktop window, in `/usr/bin`. Elsewhere, or to follow `main`, [build it from
 source](#build-from-source).

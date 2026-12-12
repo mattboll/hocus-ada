@@ -99,3 +99,32 @@ func TestAGroupOfRepositories(t *testing.T) {
 		t.Errorf("a repository not there: %v", err)
 	}
 }
+
+// A file that holds a secret is on the card, said so, and can be given back; without ripgrep the
+// card says the contents were not read (#3).
+func TestAFolderWithASecretInAFile(t *testing.T) {
+	r, posts := setup(t)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "bids"), 0o700)
+	os.WriteFile(filepath.Join(dir, "bids", "notes.txt"), []byte("token: gh"+"p_"+strings.Repeat("a1", 18)), 0o600)
+	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("nothing"), 0o600)
+	if _, err := r.Propose(bike, Proposal{Kind: Access, Name: dir}); err != nil {
+		t.Fatal(err)
+	}
+	post := (*posts)[len(*posts)-1]
+	contains(t, post.Text, []string{"Left out, one file that looks like a secret: \nbids/notes.txt (by its content)\n"}, []string{"not read"})
+	if _, err := r.Propose(bike, Proposal{Kind: Access, Name: dir, Content: `{"include": ["bids/notes.txt"]}`}); err != nil {
+		t.Errorf("give back a file that holds a secret: %v", err)
+	}
+	if _, err := r.Propose(bike, Proposal{Kind: Access, Name: dir, Content: `{"include": ["notes.md"]}`}); err == nil {
+		t.Error("a plain file given back")
+	}
+	old := access.Ripgrep
+	access.Ripgrep = "no-such-ripgrep"
+	defer func() { access.Ripgrep = old }()
+	if _, err := r.Propose(bike, Proposal{Kind: Access, Name: dir}); err != nil {
+		t.Fatal(err)
+	}
+	post = (*posts)[len(*posts)-1]
+	contains(t, post.Text, []string{"Their contents were not read: ripgrep is not installed"}, []string{"by its content"})
+}

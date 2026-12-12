@@ -408,8 +408,12 @@ func (r *Rights) check(p *Proposal) error {
 			return fmt.Errorf("the engine does not give %w; tell the person why, and offer a folder inside it", err)
 		}
 		for _, inc := range f.Include {
-			if info, err := os.Stat(filepath.Join(real, filepath.FromSlash(inc))); err != nil || !info.Mode().IsRegular() {
+			file := filepath.Join(real, filepath.FromSlash(inc))
+			if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
 				return fmt.Errorf("%s is not a file of %s", inc, p.Name)
+			}
+			if !(access.Given{Path: real}).LeftOut(file) {
+				return fmt.Errorf("%s does not look like a secret: nothing to give back", inc)
 			}
 		}
 		if _, err := access.Load(r.Paths.Home); err != nil {

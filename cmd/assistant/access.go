@@ -151,13 +151,19 @@ func listAccess(p home.Paths, c home.Config, out, errOut io.Writer) int {
 		files []string
 	}
 	var lefts []left
+	unread := ""
 	for _, g := range given {
 		s := access.Scan(g.Path)
-		var l []string
-		for _, f := range s.Secrets {
-			if !slices.Contains(g.Include, f) {
-				l = append(l, f)
-			}
+		byName, byContent := s.Left(g.Include)
+		l := slices.Clone(byName)
+		for _, f := range byContent {
+			l = append(l, f+" (by its content)")
+		}
+		switch {
+		case s.Missing:
+			unread = "ripgrep is not installed: the contents were not read, a key pasted in a file is not caught"
+		case s.Stopped && unread == "":
+			unread = fmt.Sprintf("the reading of the contents stopped after %d seconds: the files listed are those found until then", int(access.ContentDeadline.Seconds()))
 		}
 		line := fmt.Sprintf("  %-28s %d files", g.As, s.Files)
 		if len(l) > 0 {
@@ -199,10 +205,13 @@ func listAccess(p home.Paths, c home.Config, out, errOut io.Writer) int {
 		}
 	}
 	if len(lefts) > 0 {
-		fmt.Fprintln(out, "\nLeft out, look like secrets")
+		fmt.Fprintln(out, "\nLeft out, look like secrets or hold one")
 		for _, l := range lefts {
 			fmt.Fprintf(out, "  %-28s %s\n", l.as, strings.Join(l.files, " · "))
 		}
+	}
+	if unread != "" {
+		fmt.Fprintln(out, "\n"+unread)
 	}
 	if len(refused) > 0 {
 		fmt.Fprintln(out, "\nRefused")

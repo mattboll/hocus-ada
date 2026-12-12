@@ -17,6 +17,8 @@ description: |-
 depends:
   - git
   - libc6
+  # Reads the folders she is given for files that hold a secret (#3).
+  - ripgrep
   # The window, and the libraries its windowing toolkit opens as it starts.
   - libgl1
   - libx11-6

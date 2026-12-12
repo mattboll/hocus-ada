@@ -386,8 +386,8 @@ func silent(lang string, now []tools.Tool, s tools.Server) string {
 }
 
 // accessWords is a folder she would read, as the person decides on it (#108): where it is, what it
-// holds, what she may do there, the files left out because they look like secrets, those given
-// back, and from when.
+// holds, what she may do there, the files left out because they look like secrets or hold one,
+// those given back, and from when.
 func (r *Rights) accessWords(p Proposal) string {
 	lang := r.Config.Lang()
 	f, _ := access.ParseOne(p.Content)
@@ -408,12 +408,7 @@ func (r *Rights) accessWords(p Proposal) string {
 	if sum.More {
 		holds += say.Say(lang, "acc_more")
 	}
-	var out []string
-	for _, s := range sum.Secrets {
-		if !slices.Contains(f.Include, s) {
-			out = append(out, s)
-		}
-	}
+	out := leftLines(lang, sum, f.Include)
 	fs := []field{
 		{"folder", say.Say(lang, "acc_folder"), p.Name},
 		{"holds", say.Say(lang, "acc_holds"), holds},
@@ -430,11 +425,32 @@ func (r *Rights) accessWords(p Proposal) string {
 		fs = append(fs, field{"given", say.Say(lang, "acc_given"), "\n" + strings.Join(f.Include, "\n")})
 	}
 	fs = append(fs, field{"from", say.Say(lang, "acc_from"), say.Say(lang, "acc_from_next")})
-	text := fieldsText(lang, fs, nil, false)
+	text := fieldsText(lang, fs, nil, false) + contentsNote(lang, sum)
 	if len(out) > 0 {
 		text += say.Say(lang, "acc_give_back") + "\n"
 	}
 	return text
+}
+
+// leftLines are the files of a folder left out, those found by their content said so (#3).
+func leftLines(lang string, sum access.Summary, include []string) []string {
+	byName, byContent := sum.Left(include)
+	out := slices.Clone(byName)
+	for _, f := range byContent {
+		out = append(out, f+say.Say(lang, "acc_by_content"))
+	}
+	return out
+}
+
+// contentsNote says when the contents of a folder were not read, or not all of them (#3).
+func contentsNote(lang string, sum access.Summary) string {
+	switch {
+	case sum.Missing:
+		return say.Say(lang, "acc_unchecked") + "\n"
+	case sum.Stopped:
+		return say.Say(lang, "acc_stopped", int(access.ContentDeadline.Seconds())) + "\n"
+	}
+	return ""
 }
 
 // size is a number of bytes as a person reads it.
@@ -451,13 +467,17 @@ func size(n int64) string {
 }
 
 // projectReach is what a project gives beyond its policy (#108): she reads its folder too, the
-// files that look like secrets are left out of her reach and its agents', and the tokens to save.
+// files that look like secrets or hold one are left out of her reach and its agents', and the
+// tokens to save.
 func projectReach(lang, name string, pr project.Project) string {
 	fs := []field{{"reads", say.Say(lang, "proj_reads"), say.Say(lang, "proj_reads_yes")}}
+	note := ""
 	if real, err := filepath.EvalSymlinks(pr.Path); err == nil {
-		if s := access.Scan(real); len(s.Secrets) > 0 {
-			fs = append(fs, field{"left", say.Say(lang, "proj_left"), "\n" + strings.Join(s.Secrets, "\n")})
+		s := access.Scan(real)
+		if left := leftLines(lang, s, nil); len(left) > 0 {
+			fs = append(fs, field{"left", say.Say(lang, "proj_left"), "\n" + strings.Join(left, "\n")})
 		}
+		note = contentsNote(lang, s)
 	}
 	hosts := pr.Forges(remoteOf)
 	token := say.Say(lang, "proj_token_one", name)
@@ -469,7 +489,7 @@ func projectReach(lang, name string, pr project.Project) string {
 		token = say.Say(lang, "proj_token_hosts", lines)
 	}
 	fs = append(fs, field{"token", say.Say(lang, "proj_token"), token})
-	return fieldsText(lang, fs, nil, false)
+	return fieldsText(lang, fs, nil, false) + note
 }
 
 // remoteOf reads a repository's origin.

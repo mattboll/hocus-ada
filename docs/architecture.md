@@ -134,7 +134,7 @@ knows no person, no trade, no scene (`internal/anticheat`). What it is made of: 
 | | |
 |---|---|
 | **When** | on a message from you, through a verified door, on your click on what she put to you, on a designation, or on a reminder whose text you wrote (I3) |
-| **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets; what a web run, an agent or a desk run returns |
+| **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets or hold one; what a web run, an agent or a desk run returns |
 | **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words; has the desktop driven on your words (`desk`, § 3.10); proposes a right |
 | **Asks you, on a card** | every other exit or destroy call; a web brief or an agent's instruction of hers |
 | **Cannot** | read the open web (I1); write outside her folder, or her rules (I10); pay or confirm (I17); talk to your other sessions or start a sub-agent (I11) |
@@ -173,8 +173,18 @@ secret's is left out: a `.env` or `.env.*`, a private key (`*.pem`, `*.key`, `id
 `.npmrc`, `.pypirc`, `.netrc`, `credentials.json`, a Terraform state. Claude Code's rules deny each
 pattern in the folder, and her hook refuses them too. You give one back by name, on a card
 (`{"include": ["conf/.env"]}` for that folder, or `assistant access include <dir> <file>`): then
-the others of its kind are denied one by one. The patterns are names, not contents: a secret in a
-file named otherwise is read; the card lists what is left out, so you see what the names missed.
+the others of its kind are denied one by one.
+
+**So is a file that holds a secret** (#3), whatever its name: a private key's header
+(`-----BEGIN … PRIVATE KEY-----`) or a known token's prefix (GitHub, GitLab, Slack, AWS, Anthropic,
+Google, Stripe). ripgrep, a dependency of the package, reads every text file of the folder, those
+git ignores and the hidden ones included, binaries and the folders the engine skips aside, under a
+deadline of a few seconds, on each of her turns and for each of her agents' runs. Each file found is
+denied by its path, and her hook reads the file again when she reads it, which covers one written
+since. The card lists it "by its content"; you give it back by name as above. Without ripgrep, or
+past the deadline, the card says the contents were not read, or not all of them. The patterns are
+obvious ones: a key in an unknown format, or encoded, is read; the card lists what is left out, so
+you see what was missed.
 
 Her hook refuses any file tool outside her folder but reading one of those folders, links resolved.
 **[guaranteed]** `assistant access` lists what she reads, what is left out, what was refused,
@@ -418,8 +428,8 @@ calls a `value` goes as it is. **[guaranteed]**
   limits (turns, minutes, cost: I19) and **its policy**: what goes out without asking you — pushing
   a branch other than the default, opening a pull or merge request, commenting, merging (never,
   unless you set it). She asks you the first time, proposes it, you accept. The card also says that
-  she reads the project's folder too (§ 3.2), and the files that look like secrets left out of
-  her reach and the agent's, neither read nor changed (denied by Claude Code's rules).
+  she reads the project's folder too (§ 3.2), and the files that look like secrets or hold one
+  left out of her reach and the agent's, neither read nor changed (denied by Claude Code's rules).
 - **A group of repositories** (#108) is one project: a folder that is not a repository, whose
   repositories right under it the engine finds and lists on the card, each with its default branch
   and its forge's host (`"repos": {"<folder>": {"branch": "…"}}`). An agent of the group sees and

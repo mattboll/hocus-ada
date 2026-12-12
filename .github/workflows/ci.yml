@@ -33,6 +33,8 @@ jobs:
           fi
           printf '%s\n' "$FORBIDDEN_WORDS" > "$RUNNER_TEMP/forbidden-words.txt"
           echo "HOCUS_ADA_FORBIDDEN_WORDS=$RUNNER_TEMP/forbidden-words.txt" >> "$GITHUB_ENV"
+      - name: ripgrep, which reads folders for secrets (#3)
+        run: command -v rg || { sudo apt-get update && sudo apt-get install -y ripgrep; }
       - run: go test -race ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

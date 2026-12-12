@@ -33,7 +33,7 @@ func TestParse(t *testing.T) {
 		t.Errorf("again: %+v %v", b, err)
 	}
 	for _, bad := range []string{`{"folders": {"docs": {}}}`, `{"folders": {"/a/../b": {}}}`, `{"folders": {"/a": {"include": ["../x/.env"]}}}`,
-		`{"folders": {"/a": {"include": ["notes.md"]}}}`, `{"folders": {"/a": {"include": ["/abs/.env"]}}}`, `{"other": 1}`} {
+		`{"folders": {"/a": {"include": ["/abs/.env"]}}}`, `{"other": 1}`} {
 		if _, err := Parse([]byte(bad)); err == nil {
 			t.Errorf("%s accepted", bad)
 		}

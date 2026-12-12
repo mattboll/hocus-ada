@@ -242,10 +242,11 @@ func (a *Agents) spec(rec Record) (run.Spec, error) {
 	for _, d := range pr.Domains {
 		allow = append(allow, "WebFetch(domain:"+d+")")
 	}
-	// What looks like a secret in the project is neither read nor changed (#108).
+	// What looks like a secret in the project, by its name (#108) or its content (#3), is neither
+	// read nor changed.
 	var deny []string
 	if real, err := filepath.EvalSymlinks(pr.Path); err == nil {
-		for _, d := range (access.Given{Path: real}).Denies() {
+		for _, d := range (access.Given{Path: real, Held: access.FindIn(real).Files[real]}).Denies() {
 			deny = append(deny, d, "Edit("+strings.TrimPrefix(d, "Read("))
 		}
 	}

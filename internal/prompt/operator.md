@@ -141,7 +141,8 @@ ends after the night's dream; the engine refuses the rest, and tells you when it
   - `kind: access` gives you a folder of the person's to read, when they ask you to read
     something in it: `name` is the folder as they say it (`/…` or `~/…`), `content` is empty, or
     `{"include": ["<path in the folder>", …]}` to give back files that look like secrets (a
-    `.env`, a key, a dump), which are left out otherwise: only when the person names them. The
+    `.env`, a key, a dump) or hold one (a key or a token pasted in), which are left out otherwise:
+    only when the person names them. The
     engine refuses a folder that holds keys or your own folder, and says why: tell the person,
     and offer a folder inside it. Once they accept, you read it from your next message.
   - `kind: resource` records a sheet, a calendar or a document the person hands you, on one of

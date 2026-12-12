@@ -171,7 +171,7 @@ set it.
   the command names its repository, checked against each origin); nothing that chains,
   redirects, substitutes or expands (`$`, a backquote, `;`, `|`…). **[guaranteed]**
 - **Allowed without asking**: for her, reading her folder and the folders you gave her (but the
-  files that look like secrets),
+  files that look like secrets or hold one),
   writing her memory, setting reminders, calling a tool classed read, a keep call its rule covers,
   an exit whose destinations you approved, having the desktop driven, starting a web run or an
   agent on your words, proposing a right.
@@ -320,9 +320,13 @@ act on a site.
   and any file outside her folder except reading the folders you gave her (`settings/access.json`,
   on your click, or `files` in `config.json`), and her agents' projects. Those folders can never be her folder, the engine's,
   or a place where credentials are kept; one refused is dropped alone, and she is told why. In
-  them, the files whose names look like secrets (a `.env`, a private key, a database dump) are
+  them, the files whose names look like secrets (a `.env`, a private key, a database dump), and
+  those that hold one (a private key's header, a known token's prefix, found by ripgrep, #3), are
   denied by Claude Code's rules and refused by her hook, unless you gave one back by name. The
-  limit: the patterns read names, not contents. Whatever she reads there marks
+  limits: the patterns are obvious ones, so a key in an unknown format or encoded is read; a file
+  written since the last look is caught by her hook when she reads it, not when she searches the
+  folder (`Grep`); without ripgrep, or past its deadline, the card says the contents were not read,
+  or not all of them. Whatever she reads there marks
   her (architecture § 3.2). **[guaranteed]** The limit: what she reads can fool what she tells
   you. It cannot take anything out without your click, unless a keep rule covers the call or every
   destination is approved.

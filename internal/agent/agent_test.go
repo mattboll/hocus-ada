@@ -102,6 +102,8 @@ func TestStartIsRefusedWithoutAProjectReadyForIt(t *testing.T) {
 
 func TestAnAgentsRun(t *testing.T) {
 	w := setup(t, fakeclaude.Script{Result: "Pushed fix/x and opened a pull request.\nThe tests pass.", CostUSD: 0.4})
+	// A file that holds a secret, by its content (#3): neither read nor changed.
+	os.WriteFile(filepath.Join(w.work, "notes.txt"), []byte("token: gh"+"p_"+strings.Repeat("a1", 18)), 0o600)
 	rec, err := w.a.Start(bike, "app", "Fix the failing test on the parser.")
 	if err != nil || len(w.started) != 1 || w.started[0] != rec.ID || rec.State != Running {
 		t.Fatalf("%+v %v %v", rec, err, w.started)
@@ -134,7 +136,8 @@ func TestAnAgentsRun(t *testing.T) {
 		t.Errorf("env: GH_TOKEN %q, CLAUDE_CONFIG_DIR %q", c.Getenv("GH_TOKEN"), c.Getenv("CLAUDE_CONFIG_DIR"))
 	}
 	if !strings.Contains(c.Prompt, "You are an agent") || !strings.Contains(c.Settings, `"autoAllowBashIfSandboxed": false`) ||
-		!strings.Contains(c.Settings, "Bash(go test:*)") || !strings.Contains(c.Settings, "/**/.env)") || !strings.Contains(c.Settings, `"Edit(/`) {
+		!strings.Contains(c.Settings, "Bash(go test:*)") || !strings.Contains(c.Settings, "/**/.env)") || !strings.Contains(c.Settings, `"Edit(/`) ||
+		!strings.Contains(c.Settings, `/notes.txt)"`) || !strings.Contains(c.Settings, `"Edit(/`+realWork(t, w.work)+`/notes.txt)"`) {
 		t.Errorf("prompt or settings:\n%s", c.Settings)
 	}
 	p := w.lastPost()
@@ -210,4 +213,14 @@ func TestAnAgentsClosedState(t *testing.T) {
 	if !strings.Contains(mine, "The agent of app: waiting for you") || !strings.Contains(mine, "The agent of app: failed") {
 		t.Errorf("your journal:\n%s", mine)
 	}
+}
+
+// realWork is the project's folder, links followed, as the engine writes it in the rules.
+func realWork(t *testing.T, dir string) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
 }
