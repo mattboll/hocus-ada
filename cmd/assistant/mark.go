@@ -56,12 +56,13 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 			fmt.Fprintln(errOut, why)
 			return 2
 		}
-		// A file that looks like a secret, in a folder she reads, stays out of her reach unless the
-		// person gave it back (#108); her settings deny it too.
+		// A file that looks like a secret by its name (#108) or holds one, read now (#3), in a
+		// folder she reads, stays out of her reach unless the person gave it back; her settings
+		// deny it too.
 		if t := call.Target(p); t != "" {
 			for _, g := range given {
 				if g.LeftOut(t) {
-					fmt.Fprintln(errOut, "The engine refuses: "+t+" looks like a secret, and the person did not give it to you. "+
+					fmt.Fprintln(errOut, "The engine refuses: "+t+" looks like a secret or holds one, and the person did not give it to you. "+
 						"Never ask for its content; if they want you to read it, they can give it back by name (kind: access).")
 					return 2
 				}

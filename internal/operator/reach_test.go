@@ -90,6 +90,7 @@ func TestReach(t *testing.T) {
 	// A folder she must never read is left out alone, and said; the others stay (#108).
 	other := t.TempDir()
 	os.WriteFile(filepath.Join(other, ".env"), []byte("TOKEN=x"), 0o600)
+	os.WriteFile(filepath.Join(other, "notes.txt"), []byte("token: gh"+"p_"+strings.Repeat("a1", 18)), 0o600)
 	c.Files = []string{"~/assistant", other}
 	got, err = ReachOf(p, c)
 	real, _ := filepath.EvalSymlinks(other)
@@ -97,7 +98,8 @@ func TestReach(t *testing.T) {
 		!strings.Contains(FilesView(got, err), "does not give you ~/assistant") {
 		t.Errorf("%+v %v", got, err)
 	}
-	if !slices.Contains(got.Allow, "Read(/"+real+"/**)") || !slices.Contains(got.Deny, "Read(/"+real+"/**/.env)") {
+	if !slices.Contains(got.Allow, "Read(/"+real+"/**)") || !slices.Contains(got.Deny, "Read(/"+real+"/**/.env)") ||
+		!slices.Contains(got.Deny, "Read(/"+real+"/notes.txt)") {
 		t.Errorf("the folder's rules: %v %v", got.Allow, got.Deny)
 	}
 	// A classification that cannot be read gives her nothing of the person's.

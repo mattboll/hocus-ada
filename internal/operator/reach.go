@@ -84,7 +84,9 @@ func ReachOf(p home.Paths, c home.Config) (Reach, error) {
 			}
 		}
 	}
-	// Each folder given, a refused one left out alone; what looks like a secret in it, denied (#108).
+	// Each folder given, a refused one left out alone; what looks like a secret in it, by its name
+	// (#108) or its content (#3), denied.
+	given, _ = access.Look(given)
 	r.Given, r.Refused, r.Folders = given, refused, access.Paths(given)
 	for _, g := range given {
 		r.Allow = append(r.Allow, "Read(/"+g.Path+"/**)")
@@ -122,7 +124,7 @@ func FilesView(r Reach, err error) string {
 	if len(r.Folders) > 0 {
 		b.WriteString("# The person's files\n\nYou may read, search and list these folders of theirs, never write in them; " +
 			"reading them is reading outside content: " + strings.Join(r.Folders, ", ") + ". " +
-			"The files in them that look like secrets (a .env, a private key, a database dump) are left out, " +
+			"The files in them that look like secrets (a .env, a private key, a database dump) or hold one (a key or a token pasted in) are left out, " +
 			"unless the person gave one back: never ask for their content.\n\n")
 	}
 	for _, x := range r.Refused {

@@ -1,8 +1,8 @@
 // Package access keeps the folders the person gives her to read (#108): settings/access.json,
 // written by the engine on the person's click, beside the older `files` of config.json, which
 // still counts. A folder she reads leaves out the files that look like secrets (a .env, a private
-// key, a database dump) unless the person gave one back by name; a folder the engine refuses is
-// dropped alone, and said.
+// key, a database dump) and those that hold one (a key or a token pasted in, #3), unless the person
+// gave one back by name; a folder the engine refuses is dropped alone, and said.
 package access
 
 import (
@@ -84,7 +84,8 @@ func Parse(b []byte) (Access, error) {
 }
 
 // Check refuses a folder that is not written as one (/… or ~/…), or files given back that are not
-// clean paths in it, each one that looks like a secret.
+// clean paths in it. Whether each is left out (by its name or its content) is checked on the
+// proposal, where the file is read (#3).
 func Check(name string, f Folder) error {
 	if (!strings.HasPrefix(name, "/") && !strings.HasPrefix(name, "~/")) || path.Clean(name) != name {
 		return fmt.Errorf("%q is not a folder written /… or ~/…", name)
@@ -95,9 +96,6 @@ func Check(name string, f Folder) error {
 	for _, inc := range f.Include {
 		if inc == "" || path.IsAbs(inc) || path.Clean(inc) != inc || inc == "." || strings.HasPrefix(inc, "../") || inc == ".." {
 			return fmt.Errorf("%q is not a file's path in the folder", inc)
-		}
-		if !Secret(path.Base(inc)) {
-			return fmt.Errorf("%s does not look like a secret: nothing to give back", inc)
 		}
 	}
 	return nil
@@ -182,6 +180,17 @@ type Given struct {
 	Include []string // the files that look like secrets given back
 	Legacy  bool     // from config.json's files
 	Project string   // the project whose folder it is, when it is one (#108)
+	Held    []string // the files that hold a secret, by their path in it, as the last look found them (#3)
+}
+
+// Look looks at the contents of the folders, in one run of ripgrep: each one's Held.
+func Look(gs []Given) ([]Given, Found) {
+	f := FindIn(Paths(gs)...)
+	out := slices.Clone(gs)
+	for i := range out {
+		out[i].Held = f.Files[out[i].Path]
+	}
+	return out, f
 }
 
 // Refused is a folder the engine does not give her, and why.
@@ -242,25 +251,28 @@ func Paths(gs []Given) []string {
 	return out
 }
 
-// LeftOut says whether a file within the folder is left out: its name looks like a secret, and the
-// person did not give it back.
+// LeftOut says whether a file within the folder is left out: its name looks like a secret, or it
+// holds one, read now (#3), and the person did not give it back.
 func (g Given) LeftOut(file string) bool {
 	rel, err := filepath.Rel(g.Path, file)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return false
 	}
 	rel = filepath.ToSlash(rel)
+	if slices.Contains(g.Include, rel) {
+		return false
+	}
 	for _, part := range strings.Split(rel, "/") {
 		if Secret(part) {
-			return !slices.Contains(g.Include, rel)
+			return true
 		}
 	}
-	return false
+	return slices.Contains(g.Held, rel) || HoldsSecret(file)
 }
 
 // Denies are Claude Code's rules that keep the files that look like secrets out of her reach in
 // the folder: a pattern for each, or, for a pattern a file given back matches, each other file
-// of the folder that matches it.
+// of the folder that matches it; and each file that holds a secret, by its path.
 func (g Given) Denies() []string {
 	var out []string
 	for _, s := range Secrets {
@@ -278,6 +290,11 @@ func (g Given) Denies() []string {
 			if !slices.Contains(g.Include, f) {
 				out = append(out, "Read(/"+g.Path+"/"+f+")")
 			}
+		}
+	}
+	for _, f := range g.Held {
+		if !slices.Contains(g.Include, f) && !slices.Contains(out, "Read(/"+g.Path+"/"+f+")") {
+			out = append(out, "Read(/"+g.Path+"/"+f+")")
 		}
 	}
 	return out
@@ -319,7 +336,10 @@ type Summary struct {
 	Bytes   int64
 	Repos   int      // git repositories in it, itself included
 	Secrets []string // files that look like secrets, by their path in it
+	Held    []string // files that hold a secret and whose name does not say so, by their path in it
 	More    bool     // the folder holds more than the engine looked at
+	Missing bool     // ripgrep is not installed: the contents were not read
+	Stopped bool     // the look at the contents stopped at its deadline: Held is what it found until then
 }
 
 // Scan looks at what the folder holds, at most MaxScan entries.
@@ -355,5 +375,28 @@ func Scan(dir string) Summary {
 		return nil
 	})
 	sort.Strings(s.Secrets)
+	f := FindIn(dir)
+	s.Missing, s.Stopped = f.Missing, f.Stopped
+	for _, h := range f.Files[dir] {
+		if !slices.Contains(s.Secrets, h) {
+			s.Held = append(s.Held, h)
+		}
+	}
 	return s
+}
+
+// Left are the files of the folder left out, by their path in it: those that look like secrets by
+// their name, then those that hold one, without the files given back.
+func (s Summary) Left(include []string) (byName, byContent []string) {
+	for _, f := range s.Secrets {
+		if !slices.Contains(include, f) {
+			byName = append(byName, f)
+		}
+	}
+	for _, f := range s.Held {
+		if !slices.Contains(include, f) {
+			byContent = append(byContent, f)
+		}
+	}
+	return byName, byContent
 }

@@ -68,6 +68,11 @@ func TestTheMarkHookHoldsWhatSheReads(t *testing.T) {
 	if code, e := hook("Read", map[string]any{"file_path": filepath.Join(docs, "app", ".env")}); code != 2 || !strings.Contains(e, "looks like a secret") {
 		t.Errorf("a secret: %d %q", code, e)
 	}
+	// One that holds a secret too, read when she reads it (#3).
+	os.WriteFile(filepath.Join(docs, "app", "notes.txt"), []byte("token: gh"+"p_"+strings.Repeat("a1", 18)), 0o600)
+	if code, e := hook("Read", map[string]any{"file_path": filepath.Join(docs, "app", "notes.txt")}); code != 2 || !strings.Contains(e, "holds one") {
+		t.Errorf("a secret in a file: %d %q", code, e)
+	}
 	a := access.Access{}.With(docs, access.Folder{Include: []string{"app/.env"}})
 	os.WriteFile(filepath.Join(p.Home, access.File), []byte(a.Text()), 0o600)
 	if code, e := hook("Read", map[string]any{"file_path": filepath.Join(docs, "app", ".env")}); code != 0 {
