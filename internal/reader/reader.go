@@ -46,12 +46,17 @@ const (
 	Failed State = "failed"
 )
 
-// Outcome is what a reader's run gives back. Only State, Values and Rejected, through
+// TextMax is the most of a web run's text the operator is given, in characters: past it, the
+// person gets the whole text too.
+const TextMax = 20000
+
+// Outcome is what a reader's run gives back. Only State, Values, Rejected and Text, through
 // ForOperator, may reach the operator.
 type Outcome struct {
 	State     State
 	Values    map[string]any
 	Rejected  map[string]string
+	Text      string            // what she wrote, for the operator who started her in a conversation (#5)
 	Proposals map[string]string // for the person only (I7)
 	Why       string            // when failed: a reason of the engine's, never her words
 	Cost      float64           // the run's estimated cost, for the engine
@@ -66,6 +71,9 @@ func (o Outcome) ForOperator() map[string]any {
 			out[k] = v
 		}
 	}
+	if o.Text != "" {
+		out["text"] = o.Text
+	}
 	if o.Why != "" {
 		out["why"] = o.Why
 	}
@@ -78,6 +86,9 @@ type Request struct {
 	Targets []string
 	Brief   string
 	From    registry.From // who starts her: the operator (reader, the default) or the clock (mission)
+	// Operator says the operator started her in a conversation: what she writes comes back to the
+	// operator, whose conversation it marks, and not to the person (#5).
+	Operator bool
 }
 
 // Readers starts readers in one folder.
@@ -176,13 +187,17 @@ func (r *Readers) Read(ctx context.Context, th thread.Thread, q Request) (Outcom
 	if err := CheckRequest(q); err != nil {
 		return Outcome{}, err
 	}
-	return r.Start(ctx, th, sk, r.prompt(sk, q), q.From)
+	return r.start(ctx, th, sk, r.prompt(sk, q), q.From, q.Operator)
 }
 
 // Start runs the reader of the skill sk in the thread th, with prompt as her first message:
 // the clock starts its own readers this way (the watch, imagining). from says who started her,
 // for the registry.
 func (r *Readers) Start(ctx context.Context, th thread.Thread, sk Skill, prompt string, from registry.From) (Outcome, error) {
+	return r.start(ctx, th, sk, prompt, from, false)
+}
+
+func (r *Readers) start(ctx context.Context, th thread.Thread, sk Skill, prompt string, from registry.From, toOperator bool) (Outcome, error) {
 	spec, err := Spec(sk)
 	if err != nil {
 		return Outcome{}, err
@@ -208,7 +223,7 @@ func (r *Readers) Start(ctx context.Context, th thread.Thread, sk Skill, prompt 
 	if why := failure(res, err); why != "" {
 		return Outcome{State: Failed, Why: why, Cost: res.CostUSD}, nil
 	}
-	out, err := r.deliver(ctx, th, rd, &sk, res.Text)
+	out, err := r.deliver(ctx, th, rd, &sk, res.Text, toOperator)
 	out.Cost = res.CostUSD
 	return out, err
 }
@@ -228,10 +243,11 @@ func failure(res run.Result, err error) string {
 	return ""
 }
 
-// deliver hands out what a reader wrote: her message to the person, labelled as coming from
-// outside, in the outside journal; her form validated (I6). An answer of the person's under her
-// message goes to the operator, like any message of theirs: no reader is resumed (one voice).
-func (r *Readers) deliver(ctx context.Context, th thread.Thread, rd thread.Reader, sk *Skill, text string) (Outcome, error) {
+// deliver hands out what a reader wrote: her message, in the outside journal, to the operator
+// when she started her in a conversation (#5), to the person otherwise, labelled as coming from
+// outside; her form validated (I6). An answer of the person's under her message goes to the
+// operator, like any message of theirs: no reader is resumed (one voice).
+func (r *Readers) deliver(ctx context.Context, th thread.Thread, rd thread.Reader, sk *Skill, text string, toOperator bool) (Outcome, error) {
 	if r.Before != nil {
 		text = r.Before(text)
 	}
@@ -240,8 +256,10 @@ func (r *Readers) deliver(ctx context.Context, th thread.Thread, rd thread.Reade
 	if msg != "" {
 		now := r.now()
 		errs = append(errs, r.Outside.Append(now, rd.Label+" · "+th.Name, msg))
-		r.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: th.Name, Title: th.Title,
-			Label: say.Say(r.Config.Lang(), "from_outside", rd.Label), Headline: headline(msg), Text: msg})
+		if cut := []rune(msg); !toOperator || len(cut) > TextMax {
+			r.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: th.Name, Title: th.Title,
+				Label: say.Say(r.Config.Lang(), "from_outside", rd.Label), Headline: headline(msg), Text: msg})
+		}
 	}
 	var out Outcome
 	switch {
@@ -266,7 +284,19 @@ func (r *Readers) deliver(ctx context.Context, th thread.Thread, rd thread.Reade
 	default:
 		out = Outcome{State: Failed, Why: "the reader wrote nothing"}
 	}
+	if toOperator && msg != "" {
+		out.Text = forOperator(msg)
+	}
 	return out, errors.Join(errs...)
+}
+
+// forOperator is the text the operator is given: whole up to TextMax, cut past it, saying the
+// person got it whole.
+func forOperator(msg string) string {
+	if r := []rune(msg); len(r) > TextMax {
+		return string(r[:TextMax]) + "\n\n[cut here: the person got the whole text, labelled as coming from outside]"
+	}
+	return msg
 }
 
 // deposit puts the file of a validated form in the resource the skill deposits in: the engine
@@ -399,6 +429,11 @@ func (r *Readers) prompt(sk Skill, q Request) string {
 	}
 	if style := Style(r.Paths.Home); style != "" {
 		fmt.Fprintf(&sb, "\n# How the person likes to be written to\n\n%s\n", style)
+	}
+	if q.Operator {
+		sb.WriteString("\n# Who reads your message\n\nThis time the operator reads it, in her conversation with the person, and " +
+			"answers them with it: write what she needs for that, what you found with its addresses and sources. " +
+			"Your form reaches her as usual.\n")
 	}
 	sb.WriteString("\n# Your form\n\nEnd with a ```form block holding one JSON object with these fields:\n\n")
 	for _, f := range sk.Form {

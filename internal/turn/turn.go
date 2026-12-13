@@ -77,8 +77,9 @@ type Turns struct {
 	Approvals bool
 	Now       func() time.Time
 
-	mu    sync.Mutex
-	quiet bool // this turn may end in Nothing, and then posts nothing
+	mu      sync.Mutex
+	quiet   bool // this turn may end in Nothing, and then posts nothing
+	outside bool // this turn gives her outside content: her session is marked before it starts
 }
 
 // Nothing is the whole answer of a turn after a click that has nothing to add: nothing is posted.
@@ -125,13 +126,14 @@ func (t *Turns) agentRun(_ context.Context, th thread.Thread, args json.RawMessa
 }
 
 // webRun starts the web run of a card the person clicked, on the brief it showed (§ 3.3): she
-// learns its state and the values the engine validated, as from read.
+// learns its state, the values the engine validated and its text, as from read; the session told
+// marks itself (#5).
 func (t *Turns) webRun(ctx context.Context, th thread.Thread, args json.RawMessage) (exit.State, string, error) {
 	var q operator.Read
 	if err := json.Unmarshal(args, &q); err != nil {
 		return exit.Failed, "", err
 	}
-	out, err := t.Readers.Read(ctx, th, reader.Request{Skill: q.Skill, Targets: q.Targets, Brief: q.Brief})
+	out, err := t.Readers.Read(ctx, th, reader.Request{Skill: q.Skill, Targets: q.Targets, Brief: q.Brief, Operator: true})
 	if err != nil && out.State == "" {
 		return exit.Failed, "", err
 	}
@@ -304,7 +306,7 @@ func (t *Turns) Designated(ctx context.Context, threadName, name, server string,
 func (t *Turns) Clicked(ctx context.Context, id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	threadName, line := "", ""
+	threadName, line, outside := "", "", false
 	if p, l, ok, err := t.Rights.Tell(id); err != nil {
 		return err
 	} else if ok {
@@ -313,6 +315,8 @@ func (t *Turns) Clicked(ctx context.Context, id string) error {
 		return err
 	} else if ok {
 		threadName, line = rec.Thread, l
+		// A web run's answer holds its text: outside content (#5).
+		outside = rec.Web() && rec.State == exit.Done
 	} else {
 		return nil
 	}
@@ -326,8 +330,8 @@ func (t *Turns) Clicked(ctx context.Context, id string) error {
 		return err
 	}
 	th := thread.Find(threads, threadName)
-	t.quiet = true
-	defer func() { t.quiet = false }()
+	t.quiet, t.outside = true, outside
+	defer func() { t.quiet, t.outside = false, false }()
 	errs := []error{t.operatorTurn(ctx, th, "# The person just clicked\n\n"+
 		"Not a message: the person decided, with a click, something you put to them. The engine says how:\n\n"+
 		line+"\n\nDo what comes next, as if they had told you: the proposal or the use you were waiting "+
@@ -371,6 +375,11 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 			return err
 		}
 		sb.WriteString(h)
+	}
+	if t.outside {
+		if err := t.Store.Touch(th.Name, sess.ID, now); err != nil {
+			return err
+		}
 	}
 	if touched, _ := t.Store.Touched(th.Name, sess.ID); touched {
 		sb.WriteString(Marked)

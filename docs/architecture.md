@@ -243,10 +243,15 @@ no right (a project's path, your habits); what opens one becomes a proposal (§ 
 
 The open web is read in runs of their own, which hold none of your data (I1): a web run has the web
 tools of its skill, no file tool, no memory and no mail; it receives only its brief, its skill, your
-style and the lists its form chooses from, all written on your click. What it finds comes to you as
-text, quoted as coming from outside, without link previews, and kept in the outside journal; what
-it returns to her is a form, validated by the engine (I6). It may fool her; it cannot take anything
-out. Its sub-agents (`Agent`) are allowed, with its rights only: the engine bounds the run's tools,
+style and the lists its form chooses from, all written on your click. What it finds is kept in the
+outside journal. **A web run she started in a conversation** (`read`, or her brief on a card you
+clicked) gives her its text, and that marks her session (§ 3.2, #5): she answers you with it, links
+included, and says it comes from the web; you hear one voice. Past 20,000 characters she gets the
+start, and you the whole. The engine's own web runs (missions, imagining, improving) write to you,
+quoted as coming from outside, without link previews. What a web run returns to her is also a form,
+validated by the engine (I6). It may fool her, as a mail may; it cannot take anything out: a touched
+session gives a web run or an agent your message only, writes only `memory/outside/`, and every
+exit still goes on a card unless its destinations are approved. Its sub-agents (`Agent`) are allowed, with its rights only: the engine bounds the run's tools,
 and a sub-agent cannot have more.
 
 **The brief is held by the engine.** Why: a page can hold a list of addresses made in advance
@@ -261,8 +266,8 @@ URLs alone prevents that. So a brief is one of:
 - **a card.** A brief or a target of hers starts nothing: the engine checks the skill and the
   request, keeps the call in `exits/` and posts it as a card, the skill, the brief and the targets
   in full ("Search the open web with this brief?"). On your click it starts that web run, with
-  exactly those, and she learns at once its state and the values the engine validated; its message
-  goes to you. A turn your message did not start (a click, a designation) has no words of yours:
+  exactly those, and she learns at once its state, the values the engine validated and its text,
+  in a session marked before she reads it. A turn your message did not start (a click, a designation) has no words of yours:
   the card is its only way. `assistant exits` lists these cards too;
 - **a topic you approved**, for imagining (below).
 

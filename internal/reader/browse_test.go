@@ -110,7 +110,7 @@ func TestADownloadGoesToTheInbox(t *testing.T) {
 	os.MkdirAll(dl, 0o700)
 	os.WriteFile(filepath.Join(dl, "s.pdf"), []byte("%PDF"), 0o600)
 	os.WriteFile(filepath.Join(rs.Paths.Home, "elsewhere.pdf"), []byte("%PDF"), 0o600)
-	out, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```")
+	out, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```", false)
 	inbox := filepath.Join(rs.Paths.Home, run.Inbox, "s.pdf")
 	if err != nil || out.Values["statement"] != inbox {
 		t.Fatalf("%+v %v", out, err)
@@ -122,7 +122,7 @@ func TestADownloadGoesToTheInbox(t *testing.T) {
 		t.Error("still in the downloads")
 	}
 	// A path outside the run's downloads is refused.
-	out, _ = rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \""+filepath.Join(rs.Paths.Home, "elsewhere.pdf")+"\", \"total\": 3}\n```")
+	out, _ = rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \""+filepath.Join(rs.Paths.Home, "elsewhere.pdf")+"\", \"total\": 3}\n```", false)
 	if out.Rejected["statement"] == "" {
 		t.Errorf("a file elsewhere: %+v", out)
 	}
@@ -165,7 +165,7 @@ func TestASkillThatDeposits(t *testing.T) {
 	dl := browser.Downloads(rs.Paths, rd.Session.ID)
 	os.MkdirAll(dl, 0o700)
 	os.WriteFile(filepath.Join(dl, "s.pdf"), []byte("%PDF"), 0o600)
-	if _, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```"); err != nil {
+	if _, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```", false); err != nil {
 		t.Fatal(err)
 	}
 	calls := f.Calls(t)
@@ -177,7 +177,7 @@ func TestASkillThatDeposits(t *testing.T) {
 		t.Errorf("told: %+v", last)
 	}
 	// A form whose file was refused deposits nothing.
-	rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"gone.pdf\", \"total\": 3}\n```")
+	rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"gone.pdf\", \"total\": 3}\n```", false)
 	if n := len(f.Calls(t)); n != 1 {
 		t.Errorf("%d runs", n)
 	}
@@ -244,14 +244,14 @@ func TestADownloadInTheFolderOfThePerson(t *testing.T) {
 	}
 	time.Sleep(20 * time.Millisecond)
 	os.WriteFile(filepath.Join(dl, "s.pdf"), []byte("%PDF"), 0o600)
-	out, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"mine.pdf\", \"total\": 3}\n```")
+	out, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"mine.pdf\", \"total\": 3}\n```", false)
 	if err != nil || out.Rejected["statement"] != form.BeforeTheRun {
 		t.Errorf("a file there before: %+v %v", out, err)
 	}
 	if _, err := os.Stat(filepath.Join(dl, "mine.pdf")); err != nil {
 		t.Errorf("the person's file moved: %v", err)
 	}
-	out, err = rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```")
+	out, err = rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"total\": 3}\n```", false)
 	inbox := filepath.Join(rs.Paths.Home, run.Inbox, "s.pdf")
 	if err != nil || out.Values["statement"] != inbox {
 		t.Fatalf("a download: %+v %v", out, err)
@@ -283,7 +283,7 @@ func TestAMissionDepositsWithRclone(t *testing.T) {
 	dl := browser.Downloads(rs.Paths, rd.Session.ID)
 	os.MkdirAll(dl, 0o700)
 	os.WriteFile(filepath.Join(dl, "s.pdf"), []byte("%PDF"), 0o600)
-	if _, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"month\": \"2026-11\"}\n```"); err != nil {
+	if _, err := rs.deliver(context.Background(), bike, rd, &sk, "Done.\n```form\n{\"statement\": \"s.pdf\", \"month\": \"2026-11\"}\n```", false); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(root, "Statements", "2026-11", "s.pdf")); err != nil || string(b) != "%PDF" {

@@ -562,9 +562,10 @@ func TestTheOperatorReadsThePersonsServers(t *testing.T) {
 }
 
 // TestAClickedWebCardStartsItsBrief checks the click on a web run's card (§ 3.3): the engine
-// starts the web run on the card's brief, exactly, and she learns its state and validated values.
+// starts the web run on the card's brief, exactly, and she learns its state, validated values and
+// text, in a session marked before it starts (#5); the web run's message does not go to the person.
 func TestAClickedWebCardStartsItsBrief(t *testing.T) {
-	tu, f, _ := setup(t, fakeclaude.Script{Result: "The M is 129.90.\n```form\n{\"price\": \"129.90 EUR\"}\n```"})
+	tu, f, ps := setup(t, fakeclaude.Script{Result: "The M is 129.90.\n```form\n{\"price\": \"129.90 EUR\"}\n```"})
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok") // a web run needs a login of its own
 	os.MkdirAll(filepath.Join(tu.Paths.Home, reader.SkillsDir), 0o700)
 	os.WriteFile(reader.SkillPath(tu.Paths.Home, "prices"), []byte("description: a price\nreads: web shop.example\nform:\n  price: amount\n"), 0o600)
@@ -586,8 +587,28 @@ func TestAClickedWebCardStartsItsBrief(t *testing.T) {
 	if args := strings.Join(calls[0].Args, " "); !strings.Contains(args, "WebFetch(domain:shop.example)") {
 		t.Errorf("not a web run: %s", args)
 	}
-	if _, line, ok, _ := tu.Exits.Tell(rec.ID); !ok || !strings.Contains(line, `"price":"129.90 EUR"`) {
-		t.Errorf("she learns: %q", line)
+	for _, c := range ps.all {
+		if strings.Contains(c.Text, "The M is 129.90.") {
+			t.Errorf("the web run's message went to the person: %+v", c)
+		}
+	}
+	if err := tu.Clicked(context.Background(), rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	calls = f.Calls(t)
+	told := calls[len(calls)-1].Stdin
+	if len(calls) != 2 || !strings.Contains(told, `"price":"129.90 EUR"`) || !strings.Contains(told, `"text":"The M is 129.90."`) {
+		t.Errorf("she learns: %q", told)
+	}
+	if !strings.Contains(told, "# This conversation read outside content") {
+		t.Error("her session was not marked before she read the web run's text")
+	}
+	r, _ := tu.Store.Get("bike")
+	if r.Operator == nil || r.Operator.Touched.IsZero() {
+		t.Errorf("her session is not touched: %+v", r.Operator)
+	}
+	if tu.outside {
+		t.Error("the next turn would be marked too")
 	}
 }
 
