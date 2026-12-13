@@ -454,3 +454,75 @@ func TestApprovalsFromTheCommandLine(t *testing.T) {
 		t.Errorf("without the service: %v", err)
 	}
 }
+
+// TestHerAnswerGoesToTheDoorYouUsed checks #1: with two doors, what is said in a thread goes to the
+// door the person last wrote or clicked in it, the main door otherwise; and back to the main door
+// when that one stops.
+func TestHerAnswerGoesToTheDoorYouUsed(t *testing.T) {
+	fakeclaude.Isolate(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	r, err := install.Install(filepath.Join(t.TempDir(), "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, other := fakedoor.Install(t), fakedoor.InstallAs(t, "fake2")
+	c := home.Defaults()
+	c.Language, c.Doors = "en", []string{"fake", "fake2"}
+	out := door.OpenOutbox(r.Paths.State)
+	svc := &door.Service{
+		Paths: r.Paths, Config: c, Outbox: out,
+		Threads: func() (map[string]door.ThreadInfo, error) {
+			return map[string]door.ThreadInfo{"general": {Title: "General"}, "bike": {Title: "Bike"}}, nil
+		},
+		Handle:       func(context.Context, []door.Incoming) {},
+		RestartAfter: 100 * time.Millisecond, Tick: 20 * time.Millisecond,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go svc.Run(ctx)
+	t.Cleanup(func() { cancel(); time.Sleep(50 * time.Millisecond) })
+	for _, d := range []*fakedoor.Door{main, other} {
+		d.WaitFor(t, "hello", func(c []door.Command) bool { return has(c, door.Hello) })
+	}
+	got := func(d *fakedoor.Door, id string) bool {
+		return count(d.Received(t), func(c door.Command) bool { return c.ID == id }) == 1
+	}
+	posted := func(id, thread string) { out.Put(door.Command{Type: door.Post, ID: id, Thread: thread, Text: id}) }
+
+	// Nothing written yet: the main door.
+	posted("p-1", "bike")
+	main.WaitFor(t, "p-1", func([]door.Command) bool { return got(main, "p-1") })
+	// The person writes in the second door: her answer in that thread goes there, and only there.
+	other.Send(t, door.Event{Type: door.Message, Thread: "bike", Text: "Which size?", When: time.Now().Format(time.RFC3339)})
+	for deadline := time.Now().Add(5 * time.Second); svc.DoorFor("bike") != "fake2" && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	posted("p-2", "bike")
+	other.WaitFor(t, "p-2", func([]door.Command) bool { return got(other, "p-2") })
+	// Another thread still goes to the main door.
+	posted("p-3", "general")
+	main.WaitFor(t, "p-3", func([]door.Command) bool { return got(main, "p-3") })
+	time.Sleep(100 * time.Millisecond)
+	if got(main, "p-2") || got(other, "p-1") || got(other, "p-3") {
+		t.Error("a post went to both doors, or to the wrong one")
+	}
+	// A click in the main door brings the thread back there.
+	main.Send(t, door.Event{Type: door.Answer, Thread: "bike", Ask: "p-9", Choice: "yes"})
+	for deadline := time.Now().Add(5 * time.Second); svc.DoorFor("bike") != "fake" && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if svc.DoorFor("bike") != "fake" {
+		t.Error("a click did not bring the thread back to its door")
+	}
+	// The second door stops: its thread goes back to the main door.
+	other.Send(t, door.Event{Type: door.Message, Thread: "bike", Text: "And the L?", When: time.Now().Format(time.RFC3339)})
+	for deadline := time.Now().Add(5 * time.Second); svc.DoorFor("bike") != "fake2" && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	other.Kill(t)
+	for deadline := time.Now().Add(5 * time.Second); svc.DoorFor("bike") != "fake" && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if svc.DoorFor("bike") != "fake" {
+		t.Error("a stopped door still gets the thread")
+	}
+}

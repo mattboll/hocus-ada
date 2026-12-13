@@ -240,8 +240,8 @@ func (s *Service) askPerson(thread, label string, req askRequest, timeout time.D
 		Buttons: []Button{{Choice: "yes", Label: say.Say(lang, "yes"), Style: "primary"},
 			{Choice: "no", Label: say.Say(lang, "no"), Style: "danger"}}}
 	shown := false
-	if main := s.Main(); main != "" {
-		shown = s.send(main, cmd)
+	if to := s.DoorFor(thread); to != "" {
+		shown = s.send(to, cmd)
 	}
 	if !shown && s.Notify != nil {
 		shown = s.Notify(cmd)

@@ -1,5 +1,5 @@
 // Package fakedoor is a fake door for tests: the test binary plays it when started as
-// assistant-door-fake. It says it is ready, records every command it receives, and sends the
+// assistant-door-fake, or as another door whose name starts with fake (InstallAs). It says it is ready, records every command it receives, and sends the
 // events a test drops in its folder. A package that uses it calls Main first in its TestMain.
 package fakedoor
 
@@ -23,8 +23,15 @@ const dirEnv = "FAKE_DOOR_DIR"
 type Door struct{ Dir string }
 
 // Install puts the fake door, named assistant-door-fake, first on PATH for the test t.
-func Install(t testing.TB) *Door {
+func Install(t testing.TB) *Door { t.Helper(); return InstallAs(t, "fake") }
+
+// InstallAs puts a fake door named assistant-door-<name> first on PATH for the test t: a second
+// door beside the first. Its name starts with fake.
+func InstallAs(t testing.TB, name string) *Door {
 	t.Helper()
+	if !strings.HasPrefix(name, "fake") {
+		t.Fatalf("a fake door's name starts with fake: %q", name)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +43,10 @@ func Install(t testing.TB) *Door {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(exe, filepath.Join(bin, "assistant-door-fake")); err != nil {
+	if err := os.Symlink(exe, filepath.Join(bin, "assistant-door-"+name)); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(dirEnv, dir)
+	t.Setenv(envOf(name), dir)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	return &Door{Dir: dir}
@@ -102,12 +109,21 @@ func (d *Door) WaitFor(t testing.TB, what string, cond func([]door.Command) bool
 	return nil
 }
 
-// Main plays the fake door when the test binary was started as assistant-door-fake.
+// envOf is the variable that names the folder of the fake door name.
+func envOf(name string) string {
+	if name == "fake" {
+		return dirEnv
+	}
+	return dirEnv + "_" + strings.ToUpper(strings.TrimPrefix(name, "fake"))
+}
+
+// Main plays a fake door when the test binary was started as one.
 func Main() {
-	if filepath.Base(os.Args[0]) != "assistant-door-fake" {
+	name, ok := strings.CutPrefix(filepath.Base(os.Args[0]), "assistant-door-")
+	if !ok || !strings.HasPrefix(name, "fake") {
 		return
 	}
-	dir := os.Getenv(dirEnv)
+	dir := os.Getenv(envOf(name))
 	if len(os.Args) > 2 && os.Args[1] == "setup" {
 		os.WriteFile(filepath.Join(dir, "setup"), []byte(os.Args[2]), 0o600)
 		os.Exit(0)

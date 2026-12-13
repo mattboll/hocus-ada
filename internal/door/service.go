@@ -44,8 +44,12 @@ type Handler func(ctx context.Context, batch []Incoming)
 // ThreadsFunc returns her threads as the doors know them.
 type ThreadsFunc func() (map[string]ThreadInfo, error)
 
+// Recent is how long, after the person wrote or clicked in a thread from a door, what is said in
+// that thread goes to that door rather than to the main one (#1).
+const Recent = 30 * time.Minute
+
 // Service starts the doors, carries what they say to the engine and what the engine says to the
-// main door.
+// door the person last used in the thread, or the main door.
 type Service struct {
 	Paths   home.Paths
 	Config  home.Config
@@ -75,8 +79,14 @@ type Service struct {
 	doors  map[string]*proc
 	asks   map[string]*waitingAsk
 	known  map[string]ThreadInfo
+	recent map[string]used // thread → the door the person last wrote or clicked in it
 	queue  chan Incoming
 	events chan Incoming
+}
+
+type used struct {
+	door string
+	at   time.Time
 }
 
 type proc struct {
@@ -226,15 +236,45 @@ func (s *Service) Main() string {
 	return ""
 }
 
+// remember records that the person wrote or clicked in thread from door now.
+func (s *Service) remember(door, thread string) {
+	if thread == "" {
+		thread = General
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.recent == nil {
+		s.recent = map[string]used{}
+	}
+	s.recent[thread] = used{door: door, at: time.Now()}
+}
+
+// DoorFor is the door what is said in thread goes to: the one the person wrote or clicked in it
+// from within Recent, while it is ready; the main door otherwise (#1).
+func (s *Service) DoorFor(thread string) string {
+	if thread == "" {
+		thread = General
+	}
+	s.mu.Lock()
+	u, ok := s.recent[thread]
+	if ok && time.Since(u.at) < Recent {
+		if p := s.doors[u.door]; p != nil && p.alive && p.ready {
+			s.mu.Unlock()
+			return u.door
+		}
+	}
+	s.mu.Unlock()
+	return s.Main()
+}
+
 func (s *Service) flush() {
-	main := s.Main()
-	if main == "" {
+	if s.Main() == "" {
 		if len(s.Config.Doors) == 0 && s.Notify != nil {
 			s.Outbox.Flush(s.Notify)
 		}
 		return
 	}
-	s.Outbox.Flush(func(c Command) bool { return s.send(main, c) })
+	s.Outbox.Flush(func(c Command) bool { return s.send(s.DoorFor(c.Thread), c) })
 }
 
 func (s *Service) threads() map[string]ThreadInfo {
@@ -287,8 +327,10 @@ func (s *Service) handle(ctx context.Context, in Incoming) {
 	case Log:
 		s.logf("door %s: %s", in.Door, e.Text)
 	case Message:
+		s.remember(in.Door, e.Thread)
 		s.queue <- in
 	case Answer:
+		s.remember(in.Door, e.Thread)
 		if s.Proposal != nil && s.Proposal(e) {
 			return
 		}
