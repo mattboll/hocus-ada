@@ -76,7 +76,7 @@ func TestRealDepositInADriveFolder(t *testing.T) {
 	c.Language = "en"
 	var told []string
 	d := New(r.Paths, c, func(cmd door.Command) { told = append(told, cmd.Text) })
-	if err := d.Start(context.Background(), thread.Thread{Name: door.General, Title: "General"}, "check", "check", "drop-box", file); err != nil {
+	if err := d.Start(context.Background(), thread.Thread{Name: door.General, Title: "General"}, "check", "check", "drop-box", file, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("told: %q", told)
