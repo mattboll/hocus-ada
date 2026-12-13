@@ -31,8 +31,12 @@ const OutsideDir = "memory/outside"
 // screen, outside content.
 const DeskTool = "mcp__assistant__desk"
 
+// ReadTool is the engine's tool that starts a web run: on the person's words, its text comes back
+// to her, outside content (#5).
+const ReadTool = "mcp__assistant__read"
+
 // The engine's own servers, as the operator's run names them: they read nothing from outside but
-// the desk's answer.
+// the desk's answer and a web run's text.
 var engineServers = []string{"assistant", "assistant-ask"}
 
 // Call is a call as Claude Code gives it to a PreToolUse hook.
@@ -149,8 +153,8 @@ func ServerTool(name string) (server, tool string, ok bool) {
 
 // Reads says whether the call reads outside content: a file tool on a place that holds some
 // (whether it reads it or lists it), a server's tool other than the engine's unless the call names
-// one of the person's own resources on that server (read "you", § 3.2), the desk, the web, a
-// shell.
+// one of the person's own resources on that server (read "you", § 3.2), the desk, a web run started
+// on the person's words, the web, a shell.
 // Writing a file reads nothing; editing one shows what it held.
 func Reads(p home.Paths, c Call) (bool, error) {
 	if c.Tool == "WebFetch" || c.Tool == "WebSearch" || c.Tool == "Bash" {
@@ -159,6 +163,19 @@ func Reads(p home.Paths, c Call) (bool, error) {
 	if c.Tool == DeskTool {
 		// What the desk run saw on the screen comes back to her (§ 3.10).
 		return true, nil
+	}
+	if c.Tool == ReadTool {
+		// A web run on the person's words starts now, and its text comes back to her (#5). A brief
+		// or targets of hers start nothing: they go on a card, and the session told the outcome is
+		// marked then.
+		var q struct {
+			Brief   string   `json:"brief"`
+			Targets []string `json:"targets"`
+		}
+		if json.Unmarshal(c.Input, &q) != nil {
+			return true, nil
+		}
+		return strings.TrimSpace(q.Brief) == "" && len(q.Targets) == 0, nil
 	}
 	if rest, ok := strings.CutPrefix(c.Tool, "mcp__"); ok {
 		server, _, _ := strings.Cut(rest, "__")
@@ -273,7 +290,7 @@ func Refused(p home.Paths, c Call) string {
 			return why + "an agent gets the person's message as they wrote it, nothing of yours: call start_agent with the " +
 				"project alone. If their message is not the instruction, they can give it in their own words, in a new thread."
 		}
-	case "mcp__assistant__read":
+	case ReadTool:
 		// A web run gets the person's message as they wrote it, never words of hers (§ 3.3).
 		var q struct {
 			Brief   string   `json:"brief"`

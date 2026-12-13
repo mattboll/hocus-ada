@@ -65,6 +65,16 @@ func TestWhatReadsOutsideContent(t *testing.T) {
 			t.Errorf("%s does not read outside content", tool)
 		}
 	}
+	// A web run on the person's words: its text comes back to her (#5). A brief or targets of hers
+	// start nothing yet: they go on a card.
+	if !reads(t, p, call(p, ReadTool, map[string]any{"skill": "prices"})) {
+		t.Error("a web run on the person's words does not read outside content")
+	}
+	for _, in := range []map[string]any{{"skill": "prices", "brief": "The M frame."}, {"skill": "prices", "targets": []string{"https://shop.example/m"}}} {
+		if reads(t, p, call(p, ReadTool, in)) {
+			t.Errorf("read %v, shown on a card, reads outside content", in)
+		}
+	}
 	// What a marked run kept: reading it, editing it, or searching or listing a folder over it.
 	os.MkdirAll(filepath.Dir(outside), 0o700)
 	os.WriteFile(outside, []byte("- a supplier wrote\n"), 0o600)

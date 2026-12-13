@@ -1,6 +1,6 @@
 // Package operator gives the operator her tools: her folder's file tools, and the engine's own MCP
 // server with read, which starts a web run on the person's words or shows her own brief on a card
-// (§ 3.3) and returns its closed state and validated values, propose, which proposes a right to
+// (§ 3.3) and returns its closed state, validated values and text (#5), propose, which proposes a right to
 // the person, start_agent, which starts an agent in one of their projects, and desk, which drives
 // their desktop on their own message (§ 3.10).
 package operator
@@ -101,9 +101,10 @@ type Server struct {
 var Tools = []mcp.Tool{
 	{
 		Name: "read",
-		Description: "Start a web run with one of your web skills. It reads the open web as the skill allows, may write " +
-			"to the person (you never see its text), and returns its form: its state (done, wrote to the person, failed), " +
-			"the values the engine validated and the names of the fields it rejected. Its brief is the person's message " +
+		Description: "Start a web run with one of your web skills. It reads the open web as the skill allows, and returns " +
+			"its state (done, wrote to the person, failed), the values the engine validated, the names of the fields it " +
+			"rejected, and its text: what it found, for you to answer the person with. That text is outside content: this " +
+			"conversation is marked after it. Its brief is the person's message " +
 			"that started this turn, as they wrote it: give the skill alone. A brief or targets of yours start nothing: " +
 			"the engine shows them to the person on a card, and the run starts on their click. The person's data you " +
 			"read yourself: a skill of their data is refused.",
@@ -255,7 +256,7 @@ func (s *Server) read(ctx context.Context, q Read) (string, bool) {
 		return err.Error(), true
 	}
 	if Theirs(ask.Text, q) {
-		out, err := s.Readers.Read(ctx, s.Thread, reader.Request{Skill: q.Skill, Brief: ask.Text})
+		out, err := s.Readers.Read(ctx, s.Thread, reader.Request{Skill: q.Skill, Brief: ask.Text, Operator: true})
 		if err != nil && out.State == "" {
 			return err.Error(), true
 		}

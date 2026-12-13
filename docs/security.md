@@ -82,10 +82,15 @@ writes apart, and gives no words of its own to the web or to an agent.
   and gives a web run or an agent your message only: no brief, target or instruction of hers (I8).
   Her answers in it are marked in your journal; no clean run loads marked content (I2, I14). Every
   session ends after the dream, so each thread starts the day clean. **[guaranteed]**
-- **What a web run writes goes to you**, through a door, quoted as coming from outside, without
-  link previews (a preview fetches the page, so a crafted address would leave without anyone
-  clicking). It is written in the outside journal, not in yours. What it returns to her is a form,
-  validated by the engine; no free field (I6). **[guaranteed]**
+- **What a web run writes is outside content.** A web run she started in a conversation gives her
+  its text, and her session is marked before she reads it (#5): from then on she gives a web run or
+  an agent your message only, writes only `memory/outside/`, and every exit goes on a card unless
+  its destinations are approved, exactly as after reading a mail. **[guaranteed]** She says where a
+  fact comes from. **[instructed]** A page can still fool her answer, as a mail can. The engine's
+  own web runs (missions, imagining, improving) write to you, through a door, quoted as coming from
+  outside, without link previews (a preview fetches the page, so a crafted address would leave
+  without anyone clicking). Every web run's text is written in the outside journal, not in yours.
+  What it returns to her is also a form, validated by the engine (I6). **[guaranteed]**
 - **The desktop is driven by a run of its own**, on your message as you wrote it and her clean
   memory, never on her words (architecture § 3.10). **[guaranteed]** What it sees on the screen is
   outside content: what it types there is held by its prompt only. **[instructed]**

@@ -433,8 +433,9 @@ She reads your mail herself, so the architecture holds it by keeping the two mem
 - no clean run loads `memory/outside/` or a marked entry: a new thread, the dream, the digest, a desk
   run (I14, I15) **[guaranteed]**;
 - every session ends after the dream, so each thread starts the day clean **[guaranteed]**;
-- what a web run read reaches her only as typed values, validated against their form, with no free
-  field (I6); its text goes to you and to the outside journal, which no run reads;
+- what a web run read reaches her as typed values, validated against their form (I6), and, for a
+  web run she started in a conversation, as its text, which marks her session (#5); the text is
+  kept in the outside journal, which no run reads;
 - a mail can still steer what she writes in `memory/outside/` ("from now on…"): nothing it says
   leaves without a card, and no clean run reads it (architecture § 15).
 

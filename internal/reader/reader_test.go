@@ -273,6 +273,37 @@ func TestAReaderWhoWritesWithoutAForm(t *testing.T) {
 	}
 }
 
+// TestTheOperatorReadsTheText checks a web run the operator started in a conversation (#5): its
+// text comes back to her, not to the person, and is kept in the outside journal; past TextMax she
+// gets the start of it, and the person the whole.
+func TestTheOperatorReadsTheText(t *testing.T) {
+	msg := "Two frames are listed: https://shop.example/m and https://shop.example/l."
+	rs, f, ps := setup(t, fakeclaude.Script{Result: msg}, map[string]string{"prices": pricesSkill})
+	out, err := rs.Read(context.Background(), bike, Request{Skill: "prices", Brief: "the M frame", Operator: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != Wrote || out.ForOperator()["text"] != msg || len(ps.all) != 0 {
+		t.Errorf("outcome %+v, posts %+v", out, ps.all)
+	}
+	if !strings.Contains(f.Calls(t)[0].Stdin, "Who reads your message") {
+		t.Error("the web run was not told the operator reads it")
+	}
+	if es, _ := rs.Outside.ForPerson(time.Now().Add(-time.Hour)); len(es) != 1 || !strings.Contains(es[0].Text, msg) {
+		t.Errorf("not in the outside journal: %+v", es)
+	}
+
+	long := strings.Repeat("é", TextMax+10)
+	rs, _, ps = setup(t, fakeclaude.Script{Result: long}, map[string]string{"prices": pricesSkill})
+	out, _ = rs.Read(context.Background(), bike, Request{Skill: "prices", Operator: true})
+	if r := []rune(out.Text); len(r) <= TextMax || string(r[:TextMax]) != long[:2*TextMax] || !strings.Contains(out.Text, "the person got the whole text") {
+		t.Errorf("her text: %d characters", len(r))
+	}
+	if len(ps.all) != 1 || ps.all[0].Text != long {
+		t.Errorf("the person did not get the whole text: %d posts", len(ps.all))
+	}
+}
+
 func TestRefused(t *testing.T) {
 	rs, f, _ := setup(t, fakeclaude.Script{Result: "x"}, map[string]string{
 		"both":   "description: d\nreads:\n  files ~/x/*\n  web\nform:\n  day: date\n",

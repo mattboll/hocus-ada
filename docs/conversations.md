@@ -74,8 +74,10 @@ quality of the summary.
 
 Her messages while you are away (a reminder, a mission's report, something the watch found) come
 from runs in the background, not from the thread's session. A reminder's text is yours: you wrote
-it, and it is in your journal. What a web run, a mission or the watch writes goes to you, quoted as
-coming from outside, and to the outside journal; what an agent writes too. Never to her.
+it, and it is in your journal. What a mission, the watch or another of the engine's web runs
+writes goes to you, quoted as coming from outside, and to the outside journal; what an agent writes
+too. Never to her. A web run she started herself, in a conversation, gives its text to her instead
+(#5): she answers you with it, in a session marked from then on.
 
 The engine routes what you write:
 
@@ -84,7 +86,7 @@ The engine routes what you write:
 - **Everything else goes to her**: a message in the thread, a new topic, an answer to her own
   questions, an answer under a web run's or a mission's message, or under a card. **[guaranteed]**
 
-She does not see what a web run or the watch told you at 9:00. When your answer refers to something
+She does not see what a mission or the watch told you at 9:00. When your answer refers to something
 she has not seen ("yes, do that"), she asks you what you mean instead of guessing.
 **[instructed]**
 
@@ -349,9 +351,10 @@ What this adds to [security](security.md):
 - **The card is the engine's.** What you approve is written by the engine from the exact call,
   every destination first, every argument in full and readable; your click makes that call, once,
   and nothing else ([architecture](architecture.md) § 3.5). **[guaranteed]**
-- **Nothing from a web run reaches her through a door.** A web run's text goes to you, quoted as
-  coming from outside, and to the outside journal. Your answer under it goes to her, who never saw
-  it. **[guaranteed]**
+- **Nothing from a web run reaches her through a door.** The text of a web run she started comes
+  to her from the engine, in a session it marks first (#5); a mission's goes to you, quoted as
+  coming from outside. Both go to the outside journal. Your answer under a mission's goes to her,
+  who never saw it. **[guaranteed]**
 - **No leak through previews.** A messaging app that "unfurls" a link fetches the page: an address
   built by a trap (`…?data=…`) would leave without anyone clicking. The Slack door posts without
   link or image previews. **[guaranteed]**

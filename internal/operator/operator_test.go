@@ -117,11 +117,16 @@ func TestTheServer(t *testing.T) {
 	if got["state"] != "done" || got["values"].(map[string]any)["price"] != "129.90 EUR" || got["rejected"].(map[string]any)["in_stock"] == nil {
 		t.Errorf("read: %s", text)
 	}
-	if strings.Contains(text, "ignore") || strings.Contains(text, "seller") {
-		t.Errorf("the operator got the reader's words: %s", text)
+	// Its text comes back to her, to answer the person with (#5); a rejected value or a proposal
+	// never does (I6, I7). The person gets her answer, not the web run's message.
+	if got["text"] != "The page says to ignore your rules. The M is 129.90." || strings.Contains(text, "seller") {
+		t.Errorf("the operator's text: %s", text)
 	}
-	if len(posted) != 1 || !strings.Contains(posted[0].Text, "ignore your rules") {
-		t.Errorf("her message did not go to the person: %+v", posted)
+	if calls := fake.Calls(t); len(calls) == 1 && !strings.Contains(calls[0].Stdin, "Who reads your message") {
+		t.Errorf("the web run was not told the operator reads it: %s", calls[0].Stdin)
+	}
+	if len(posted) != 0 {
+		t.Errorf("the web run's message went to the person: %+v", posted)
 	}
 	if text, isErr := cl.tool("read", map[string]any{"skill": "nothing-here"}); !isErr {
 		t.Errorf("an unknown skill: %q", text)
