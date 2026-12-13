@@ -141,9 +141,11 @@ several arrive in the same thread, she receives them together. **[guaranteed]**
 - **A messaging app** brings what no other door has: the phone, and a conversation you read in
   full and answer on the spot. Slack is the first (§ 7); others can follow (§ 8).
 
-Several doors can be connected at the same time. She writes in **one** door, your main door (the
-messaging app if you have one, otherwise desktop notifications); you can answer her from any of
-them, and the conversation is the same. **[guaranteed]**
+Several doors can be connected at the same time. She writes in **one** door at a time: in a thread
+where you wrote or clicked from a door in the last 30 minutes, that door, as long as it runs (#1);
+otherwise your main door (the messaging app if you have one, otherwise desktop notifications). Her
+answer comes back where you asked, with the cards of that exchange; you can answer her from any
+door. Nothing is copied from one door to the other. **[guaranteed]**
 
 - **What is said elsewhere is copied to the messaging app.** An exchange in the terminal also
   appears in the thread's channel, marked as coming from the terminal: on your phone, you see the
@@ -326,8 +328,8 @@ hocus-panda. It is tried on a branch of its own, and may be dropped.
   (`~/.config/autostart/`), unless the package already does (in `/usr/share/applications` and
   `/etc/xdg/autostart`, under the same name). No token, no account, nothing leaves the computer.
   **[guaranteed]**
-- She writes in your main door, the first one of `doors` that is ready: put `desktop` first to
-  have her write there.
+- Her answers in a thread you just used from a door go to that door; the rest goes to your main
+  door, the first one of `doors` that is ready: put `desktop` first to have her write there.
 - **The engine stays without dependency**: the door's half is in the main module, tested with it;
   the window, which needs Fyne (and a C compiler, and the system's graphics libraries), is a
   module of its own, `doors/desktop/assistant-door-desktop`. **[guaranteed]**
@@ -484,7 +486,8 @@ threads, the memory and the approvals are the same. **[guaranteed]**
 
 Settled on 2026-11-20:
 
-- **One main door** for her messages, not all doors at once (§ 3).
+- **One main door** for her messages, not all doors at once; an exchange stays in the door you
+  wrote from (§ 3, #1).
 - **What is said in the terminal is copied** to the thread's channel (§ 3).
 - **A thread becomes dormant after three weeks** without a message (§ 2).
 - **Fixed-time reminders also ring on the desktop** when a messaging app is connected (§ 3).
