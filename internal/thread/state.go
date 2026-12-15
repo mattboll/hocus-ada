@@ -59,6 +59,10 @@ type Record struct {
 	Readers  map[string]Reader `json:"readers,omitempty"` // by the id of the post that asked
 	Last     time.Time         `json:"last"`              // the last message, either way
 	Read     time.Time         `json:"read"`              // when the person last read it in the terminal
+	// Doors is when the person last wrote in the thread from each door; Held, the door of their
+	// last message (#1).
+	Doors map[string]time.Time `json:"doors,omitempty"`
+	Held  string               `json:"held,omitempty"`
 }
 
 // Store keeps the threads' state in the engine's state, outside her folder: no run can redirect
@@ -113,6 +117,35 @@ func (s *Store) Get(name string) (Record, error) {
 		return *r, nil
 	}
 	return Record{}, nil
+}
+
+// All returns a copy of every thread's record.
+func (s *Store) All() (map[string]Record, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	m, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]Record, len(m))
+	for k, r := range m {
+		out[k] = *r
+	}
+	return out, nil
+}
+
+// Wrote records that the person wrote in the thread name from door at when.
+func (s *Store) Wrote(name, door string, when time.Time) error {
+	return s.Update(name, func(r *Record) error {
+		if r.Doors == nil {
+			r.Doors = map[string]time.Time{}
+		}
+		r.Doors[door], r.Held = when, door
+		return nil
+	})
 }
 
 // Update changes a thread's record under the store's lock.

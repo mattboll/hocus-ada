@@ -125,6 +125,8 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 			}
 		},
 	}
+	// A door that keeps the whole conversation needs no catching up (#1).
+	turns.Keeps = svc.Keeps
 	// A click on a proposal: applied under the folder's lock, which an exchange may hold for a
 	// while, so out of the doors' loop.
 	rts := turns.Rights

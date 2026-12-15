@@ -52,6 +52,14 @@ func InstallAs(t testing.TB, name string) *Door {
 	return &Door{Dir: dir}
 }
 
+// KeepsAll makes the door say, when it starts, that it keeps the whole conversation.
+func (d *Door) KeepsAll(t testing.TB) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(d.Dir, "copies"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Send makes the door send an event.
 func (d *Door) Send(t testing.TB, e door.Event) {
 	t.Helper()
@@ -133,7 +141,8 @@ func Main() {
 	f.Close()
 	os.Remove(filepath.Join(dir, "die"))
 	enc := json.NewEncoder(os.Stdout)
-	enc.Encode(door.Event{Type: door.Ready})
+	_, err := os.Stat(filepath.Join(dir, "copies"))
+	enc.Encode(door.Event{Type: door.Ready, Copies: err == nil})
 	go func() {
 		rec, _ := os.OpenFile(filepath.Join(dir, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		sc := bufio.NewScanner(os.Stdin)

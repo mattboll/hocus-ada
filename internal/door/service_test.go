@@ -526,3 +526,88 @@ func TestHerAnswerGoesToTheDoorYouUsed(t *testing.T) {
 		t.Error("a stopped door still gets the thread")
 	}
 }
+
+func TestTheDoorThatKeepsAllGetsCopies(t *testing.T) {
+	fakeclaude.Isolate(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	r, err := install.Install(filepath.Join(t.TempDir(), "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, window := fakedoor.Install(t), fakedoor.InstallAs(t, "fake2")
+	window.KeepsAll(t)
+	c := home.Defaults()
+	c.Language, c.Doors = "en", []string{"fake", "fake2"}
+	out := door.OpenOutbox(r.Paths.State)
+	svc := &door.Service{
+		Paths: r.Paths, Config: c, Outbox: out,
+		Threads: func() (map[string]door.ThreadInfo, error) {
+			return map[string]door.ThreadInfo{"general": {Title: "General"}, "bike": {Title: "Bike"}}, nil
+		},
+		Handle:       func(context.Context, []door.Incoming) {},
+		RestartAfter: 100 * time.Millisecond, Tick: 20 * time.Millisecond,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go svc.Run(ctx)
+	t.Cleanup(func() { cancel(); time.Sleep(50 * time.Millisecond) })
+	for _, d := range []*fakedoor.Door{msg, window} {
+		d.WaitFor(t, "hello", func(c []door.Command) bool { return has(c, door.Hello) })
+	}
+	if svc.Keeps("fake") || !svc.Keeps("fake2") {
+		t.Fatal("the door that keeps everything is not known")
+	}
+	find := func(d *fakedoor.Door, ok func(door.Command) bool) []door.Command {
+		var found []door.Command
+		for _, c := range d.Received(t) {
+			if ok(c) {
+				found = append(found, c)
+			}
+		}
+		return found
+	}
+	byID := func(id string) func(door.Command) bool { return func(c door.Command) bool { return c.ID == id } }
+
+	// Her post in the messaging app (the main door): copied to the window, marked.
+	out.Put(door.Command{Type: door.Post, ID: "p-1", Thread: "bike", Text: "The M fits.", Buttons: []door.Button{{Choice: "do", Label: "Do"}}, Ask: "p-1"})
+	window.WaitFor(t, "a copy of p-1", func([]door.Command) bool { return len(find(window, byID("p-1"))) == 1 })
+	if cp := find(window, byID("p-1"))[0]; !cp.Copy || cp.From != "fake" || cp.Ask != "p-1" || len(cp.Buttons) != 1 {
+		t.Errorf("the copy: %+v", cp)
+	}
+	if got := find(msg, byID("p-1")); len(got) != 1 || got[0].Copy {
+		t.Errorf("the messaging app: %+v", got)
+	}
+	// The person writes in the messaging app: the window gets their message, as theirs.
+	msg.Send(t, door.Event{Type: door.Message, Thread: "bike", Text: "And the L?", When: time.Now().Format(time.RFC3339)})
+	yours := func(c door.Command) bool { return c.Type == door.Post && c.Yours }
+	window.WaitFor(t, "a copy of their message", func([]door.Command) bool { return len(find(window, yours)) == 1 })
+	if cp := find(window, yours)[0]; cp.Text != "And the L?" || cp.From != "fake" || !cp.Copy || cp.Thread != "bike" || cp.Label != "You, in Fake" {
+		t.Errorf("their message: %+v", cp)
+	}
+	// They click in the messaging app: the window learns it.
+	msg.Send(t, door.Event{Type: door.Answer, Thread: "bike", Ask: "p-1", Choice: "do"})
+	chosen := func(c door.Command) bool { return c.Type == door.Chosen }
+	window.WaitFor(t, "the click", func([]door.Command) bool { return len(find(window, chosen)) == 1 })
+	if cp := find(window, chosen)[0]; cp.Ask != "p-1" || cp.Choice != "do" || cp.From != "fake" {
+		t.Errorf("the click: %+v", cp)
+	}
+	// What is said in the window, and in the terminal, is not copied to the messaging app.
+	window.Send(t, door.Event{Type: door.Message, Thread: "bike", Text: "Thanks", When: time.Now().Format(time.RFC3339)})
+	for deadline := time.Now().Add(5 * time.Second); svc.DoorFor("bike") != "fake2" && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	out.Put(door.Command{Type: door.Post, ID: "p-2", Thread: "bike", Text: "You're welcome."})
+	out.Put(door.Command{Type: door.Post, ID: "p-3", Thread: "general", Text: "From the terminal", Copy: true, From: "terminal"})
+	window.WaitFor(t, "p-2 and p-3", func([]door.Command) bool {
+		return len(find(window, byID("p-2"))) == 1 && len(find(window, byID("p-3"))) == 1
+	})
+	time.Sleep(100 * time.Millisecond)
+	if len(find(msg, byID("p-2"))) != 0 || len(find(msg, byID("p-3"))) != 0 || len(find(msg, yours)) != 0 {
+		t.Error("the messaging app got what was said elsewhere")
+	}
+	if cp := find(window, byID("p-2"))[0]; cp.Copy {
+		t.Error("a post to the window itself is marked as a copy")
+	}
+	if cp := find(window, byID("p-3"))[0]; !cp.Copy || cp.From != "terminal" {
+		t.Errorf("the terminal's copy: %+v", cp)
+	}
+}

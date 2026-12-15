@@ -35,10 +35,15 @@ type Item struct {
 	Ask      string        `json:"ask,omitempty"`
 	Chosen   string        `json:"chosen,omitempty"` // the choice clicked, once
 	ChosenAt time.Time     `json:"chosen_at,omitzero"`
-	Ref      string        `json:"ref,omitempty"`   // the window's own id for a message of yours
-	Files    []string      `json:"files,omitempty"` // given with a message of yours, in her inbox
-	ReplyTo  string        `json:"reply_to,omitempty"`
-	When     time.Time     `json:"when"`
+	ChosenIn string        `json:"chosen_in,omitempty"` // the other door it was clicked in
+	// Copy marks what was said in another door, In: shown, without ringing nor counting as
+	// unread (#1).
+	Copy    bool      `json:"copy,omitempty"`
+	In      string    `json:"in,omitempty"`
+	Ref     string    `json:"ref,omitempty"`   // the window's own id for a message of yours
+	Files   []string  `json:"files,omitempty"` // given with a message of yours, in her inbox
+	ReplyTo string    `json:"reply_to,omitempty"`
+	When    time.Time `json:"when"`
 }
 
 // Thread is one of her threads, as the window lists it.

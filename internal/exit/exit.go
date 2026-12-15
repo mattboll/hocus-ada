@@ -187,8 +187,37 @@ func (x *Exits) StopNew(th thread.Thread, server, tool string, class tools.Class
 	if err != nil || again {
 		return rec, err
 	}
+	x.post(rec, block, notes)
+	return rec, nil
+}
+
+// ShowAgain posts again, with their ids, the cards of the thread still waiting for the person
+// that were made after since: the door they write from now did not see them (#1). It returns
+// how many.
+func (x *Exits) ShowAgain(threadName string, since time.Time) (int, error) {
+	waiting, err := x.Waiting()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, rec := range waiting {
+		if rec.Thread != threadName || !rec.Created.After(since) {
+			continue
+		}
+		block, notes, err := x.card(rec.Server, rec.Tool, rec.Args)
+		if err != nil {
+			continue
+		}
+		x.post(rec, block, notes)
+		n++
+	}
+	return n, nil
+}
+
+// post shows the card of rec to the person.
+func (x *Exits) post(rec Record, block string, notes []string) {
 	lang := x.Config.Lang()
-	head := say.Say(lang, "exit_headline_"+rec.what(), serverName(x.Paths.Home, server), tool)
+	head := say.Say(lang, "exit_headline_"+rec.what(), serverName(x.Paths.Home, rec.Server), rec.Tool)
 	if rec.Web() || rec.Agent() {
 		head = say.Say(lang, "exit_headline_"+rec.what())
 	}
@@ -196,7 +225,7 @@ func (x *Exits) StopNew(th thread.Thread, server, tool string, class tools.Class
 	// in one block shown as they are, then what the engine says of them.
 	text := head + "\n\n"
 	answer := say.Say(lang, "exit_without_buttons", rec.ID)
-	buttons := []door.Button{{Choice: ChoiceDo, Label: say.Say(lang, "exit_do_"+rec.what()), Style: style(class)}}
+	buttons := []door.Button{{Choice: ChoiceDo, Label: say.Say(lang, "exit_do_"+rec.what()), Style: style(rec.Class)}}
 	if len(rec.New) > 0 {
 		text += newNote(lang, rec.New) + "\n\n"
 		answer = say.Say(lang, "exit_without_buttons_always", rec.ID)
@@ -207,9 +236,8 @@ func (x *Exits) StopNew(th thread.Thread, server, tool string, class tools.Class
 		text += "\n\n" + strings.Join(notes, "\n")
 	}
 	buttons = append(buttons, door.Button{Choice: ChoiceDrop, Label: say.Say(lang, "exit_drop")})
-	x.Post(door.Command{Type: door.Post, ID: rec.ID, Ask: rec.ID, Thread: th.Name, Title: th.Title,
+	x.Post(door.Command{Type: door.Post, ID: rec.ID, Ask: rec.ID, Thread: rec.Thread, Title: rec.Title,
 		Label: say.Say(lang, "exit_label"), Headline: head, Text: text, Answer: answer, Buttons: buttons})
-	return rec, nil
 }
 
 func style(c tools.Class) string {

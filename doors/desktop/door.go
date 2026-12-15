@@ -148,7 +148,8 @@ func (d *Door) Run(ctx context.Context, in io.Reader, out io.Writer) error {
 	}
 	defer func() { ln.Close(); os.Remove(d.Socket) }()
 	go d.accept(ln)
-	if err := d.engine.Send(door.Event{Type: door.Ready}); err != nil {
+	// It keeps the whole conversation: the engine copies to it what is said in the other doors.
+	if err := d.engine.Send(door.Event{Type: door.Ready, Copies: true}); err != nil {
 		return err
 	}
 	commands := make(chan door.Command)
@@ -293,15 +294,37 @@ func (d *Door) Command(c door.Command) {
 		if !door.ValidThread(name) {
 			name = door.General
 		}
+		// A post shown again (a card, in the door the person came back to) is shown once.
+		if c.ID != "" && slices.ContainsFunc(d.st.Items, func(it Item) bool { return it.ID == c.ID }) {
+			return
+		}
 		t := d.thread(name, c.Title)
 		t.Archived = false
 		it := Item{ID: c.ID, Thread: name, From: Her, Label: c.Label, Headline: c.Headline, Text: c.Text,
-			Buttons: c.Buttons, Ask: c.Ask, When: d.Now()}
+			Buttons: c.Buttons, Ask: c.Ask, When: d.Now(), Copy: c.Copy, In: c.From}
+		if c.Yours {
+			it.From, it.Label, it.Buttons, it.Ask = You, "", nil, ""
+		}
 		d.st.Items = append(d.st.Items, it)
-		d.busy[name] = false
+		if !c.Yours {
+			d.busy[name] = false
+		}
 		d.save()
 		d.broadcast(ToWindow{Type: Change, Threads: []Thread{*t}})
 		d.broadcast(ToWindow{Type: Added, Item: &it})
+	case door.Chosen:
+		for i := len(d.st.Items) - 1; i >= 0; i-- {
+			it := &d.st.Items[i]
+			if it.From != Her || it.Ask != c.Ask || c.Ask == "" {
+				continue
+			}
+			if it.Chosen == "" {
+				it.Chosen, it.ChosenAt, it.ChosenIn = c.Choice, d.Now(), c.From
+				d.save()
+				d.broadcast(ToWindow{Type: Chosen, Item: it})
+			}
+			return
+		}
 	case door.Typing:
 		if door.ValidThread(c.Place) {
 			d.busy[c.Place] = c.On != nil && *c.On

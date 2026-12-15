@@ -66,6 +66,10 @@ type Turns struct {
 	Rights  *rights.Rights
 	// Deposits are the files of readers' forms put in a resource, some on the person's click.
 	Deposits *deposit.Deposits
+	// Keeps says whether a door keeps the whole conversation, copies of the other doors
+	// included; a door that does not is caught up when the person comes back to it (#1). Nil: no
+	// door does.
+	Keeps func(door string) bool
 	// Exits are her calls that would carry something out, made on the person's click (§ 3.5).
 	Exits  *exit.Exits
 	Agents *agent.Agents // an answer under an agent's last message resumes it
@@ -210,6 +214,17 @@ func (t *Turns) Handle(ctx context.Context, batch []Msg, wait bool) error {
 	if err != nil {
 		return err
 	}
+	// Where the person writes from, and what that door has not seen (#1).
+	from := batch[len(batch)-1].Door
+	elsewhere := ""
+	if from != "" && (t.Keeps == nil || !t.Keeps(from)) {
+		elsewhere = t.elsewhere(threads, th, rec, from)
+	}
+	if from != "" {
+		if err := t.Store.Wrote(th.Name, from, t.now()); err != nil {
+			return err
+		}
+	}
 	var forOperator []Msg
 	var errs []error
 	for _, m := range batch {
@@ -221,12 +236,62 @@ func (t *Turns) Handle(ctx context.Context, batch []Msg, wait bool) error {
 		forOperator = append(forOperator, m)
 	}
 	if len(forOperator) > 0 {
-		errs = append(errs, t.operator(ctx, th, forOperator))
+		errs = append(errs, t.operator(ctx, th, forOperator, elsewhere))
 	}
 	msg := "exchange in " + th.Name
 	errs = append(errs, AfterWrite(t.Paths, t.now(), msg), t.Outside.Commit(msg))
 	t.alert()
 	return errors.Join(errs...)
+}
+
+// elsewhere tells her that the person writes from a door that did not see the thread's last
+// exchange, held in another door, and shows that door the cards of it still waiting (#1). Empty
+// when the door saw it.
+func (t *Turns) elsewhere(threads []thread.Thread, th thread.Thread, rec thread.Record, from string) string {
+	if rec.Held == "" || rec.Held == from {
+		return ""
+	}
+	since := rec.Doors[from]
+	shown := 0
+	if t.Exits != nil {
+		shown, _ = t.Exits.ShowAgain(th.Name, since)
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "# Where they write from\n\nThey write from %s. Their last messages in this thread were written in %s, until %s; %s has not seen that exchange",
+		door.Title(from), door.Title(rec.Held), say.When(rec.Last), door.Title(from))
+	if since.IsZero() {
+		sb.WriteString(": they never wrote in this thread from there.")
+	} else {
+		fmt.Fprintf(&sb, ", since they last wrote from there, %s.", say.When(since))
+	}
+	if shown > 0 {
+		fmt.Fprintf(&sb, " The %d card(s) of that exchange still waiting for their click are shown again there, just above your answer.", shown)
+	}
+	sb.WriteString(" If their message is a greeting, or asks where things are, start with a short summary of that exchange: what they asked, what you did or found, what waits on them. If it is a real question, answer it, and say in one line what still waits on them, if anything.\n")
+	// The other threads held elsewhere since this door last saw any of them: named only, they are
+	// other conversations.
+	all, err := t.Store.All()
+	if err == nil {
+		var last time.Time
+		for _, r := range all {
+			if w := r.Doors[from]; w.After(last) {
+				last = w
+			}
+		}
+		var others []string
+		for _, x := range threads {
+			r, ok := all[x.Name]
+			if !ok || x.Name == th.Name || x.Archived || r.Held == "" || r.Held == from || !r.Last.After(last) {
+				continue
+			}
+			others = append(others, fmt.Sprintf("\"%s\" (%s, until %s)", x.Title, door.Title(r.Held), say.When(r.Last)))
+		}
+		if len(others) > 0 {
+			fmt.Fprintf(&sb, "Other threads went on elsewhere since: %s. Mention them only if it helps; you do not see those conversations.\n", strings.Join(others, ", "))
+		}
+	}
+	sb.WriteString("\n")
+	return sb.String()
 }
 
 func files(home string, fs []string) string {
@@ -242,9 +307,10 @@ func files(home string, fs []string) string {
 }
 
 // operator runs the operator's session of the thread on the person's messages.
-func (t *Turns) operator(ctx context.Context, th thread.Thread, msgs []Msg) error {
+func (t *Turns) operator(ctx context.Context, th thread.Thread, msgs []Msg, elsewhere string) error {
 	now := t.now()
 	var sb strings.Builder
+	sb.WriteString(elsewhere)
 	sb.WriteString("# Their message\n\n")
 	for _, m := range msgs {
 		if now.Sub(m.When) > Late {

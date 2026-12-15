@@ -262,3 +262,60 @@ func TestSetup(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What is said in another door reaches the window as a copy; a post shown again is shown once; a
+// click made elsewhere is taken (#1).
+func TestTheDoorKeepsTheCopies(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	d, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Log = io.Discard
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { d.Run(ctx, inR, outW); close(done) }()
+	t.Cleanup(func() { cancel(); inW.Close(); outR.Close(); <-done })
+	sc := bufio.NewScanner(outR)
+	if !sc.Scan() {
+		t.Fatal("the door said nothing")
+	}
+	var ready door.Event
+	json.Unmarshal(sc.Bytes(), &ready)
+	if ready.Type != door.Ready || !ready.Copies {
+		t.Fatalf("ready: %+v", ready)
+	}
+	r := &running{d: d, engine: sc, toDoor: inW, inbox: filepath.Join(t.TempDir(), "inbox")}
+	r.command(t, door.Command{Type: door.Hello, Inbox: r.inbox, Threads: map[string]door.ThreadInfo{"bike": {Title: "Bike"}}})
+	w := connect(t, r)
+	w.until(t, State)
+
+	r.command(t, door.Command{Type: door.Post, ID: "c-1", Thread: "bike", Text: "And the L?", Copy: true, From: "slack", Yours: true, Label: "You, in Slack"})
+	if it := w.until(t, Added).Item; it == nil || it.From != You || !it.Copy || it.In != "slack" || it.Label != "" || it.Text != "And the L?" {
+		t.Fatalf("their message: %+v", it)
+	}
+	r.command(t, door.Command{Type: door.Post, ID: "p-1", Thread: "bike", Text: "Search?", Ask: "p-1", Copy: true, From: "slack",
+		Buttons: []door.Button{{Choice: "do", Label: "Search"}}})
+	if it := w.until(t, Added).Item; it == nil || it.From != Her || !it.Copy || it.In != "slack" || len(it.Buttons) != 1 {
+		t.Fatalf("her card: %+v", it)
+	}
+	// Shown again (in the door the person came back to): not twice here.
+	r.command(t, door.Command{Type: door.Post, ID: "p-1", Thread: "bike", Text: "Search?", Ask: "p-1", Copy: true, From: "slack",
+		Buttons: []door.Button{{Choice: "do", Label: "Search"}}})
+	r.command(t, door.Command{Type: door.Chosen, Thread: "bike", Ask: "p-1", Choice: "do", From: "slack"})
+	v := w.until(t, Chosen)
+	if v.Item == nil || v.Item.Chosen != "do" || v.Item.ChosenIn != "slack" {
+		t.Fatalf("the click: %+v", v.Item)
+	}
+	n := 0
+	for _, it := range d.st.Items {
+		if it.ID == "p-1" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the card is kept %d times", n)
+	}
+}

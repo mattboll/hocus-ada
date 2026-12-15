@@ -145,11 +145,25 @@ Several doors can be connected at the same time. She writes in **one** door at a
 where you wrote or clicked from a door in the last 30 minutes, that door, as long as it runs (#1);
 otherwise your main door (the messaging app if you have one, otherwise desktop notifications). Her
 answer comes back where you asked, with the cards of that exchange; you can answer her from any
-door. Nothing is copied from one door to the other. **[guaranteed]**
+door. **[guaranteed]**
 
-- **What is said elsewhere is copied to the messaging app.** An exchange in the terminal also
-  appears in the thread's channel, marked as coming from the terminal: on your phone, you see the
-  whole conversation. **[guaranteed]**
+**One conversation, kept whole where it can be** (#1, decided on 2026-12-15):
+
+- **A door that keeps the whole conversation** (the desktop app) says so when it is ready, and gets
+  a copy of what is said in the other doors: her posts there, cards included (with their buttons:
+  the first click, in either door, decides), your messages written there, your clicks. A copy is
+  marked: shown with the door it was said in, it does not ring and does not count as unread.
+  What the terminal says goes there too. A copy whose door is not running is lost: it shows what
+  was said while it ran. **[guaranteed]**
+- **A messaging app gets nothing copied**: no unread mark for what you already read elsewhere.
+  **[guaranteed]**
+- **Coming back to it**: when you write from a door that does not keep everything, in a thread
+  whose last exchange was held in another door, the engine tells her where it was held, until
+  when, and since when this door has not seen it, names the other threads held elsewhere since,
+  and posts again there, with their ids, the cards of that exchange still waiting for your click.
+  **[guaranteed]** She starts with a short summary when your message is a greeting or asks
+  where things are, and otherwise answers and says in one line what waits on you; she judges it,
+  no list of words decides. **[instructed]**
 - **A fixed-time reminder also rings on the desktop**, even with a messaging app connected. The
   rest (reports, ideas, questions) goes only through the main door. **[guaranteed]**
 
@@ -164,7 +178,7 @@ folder>` connects it, once.
 
 What the door tells the engine:
 
-- `ready`: it is connected;
+- `ready`: it is connected (`copies`: it keeps the whole conversation and takes the copies, § 3);
 - `message`: you wrote (`thread`, or nothing if the place is not a thread: the engine puts it in
   the general one; `place` and `ref`, where and which message, for the "she is answering"
   indicator; `when`, `text`, `files`, the paths of attached files). When you write under one of
@@ -182,7 +196,11 @@ What the engine tells the door:
   `ask`; the door keeps the link between its own message and this id, across its restarts), its
   first line (`headline`), the rest
   (`text`), a label above it (`label`: "You, in the terminal", or which web run, mission or agent
-  wrote it, quoted as coming from outside) and buttons (`buttons`, `ask`);
+  wrote it, quoted as coming from outside) and buttons (`buttons`, `ask`); to a door that keeps
+  the whole conversation, a post said in another door comes with `copy` and `from`, that door, and
+  `yours` when it is your message; a post whose `id` the door already shows is not shown twice;
+- `chosen`: to a door that keeps the whole conversation, you clicked `choice` on the post `ask`
+  in the door `from`;
 - `typing`: she is answering, or has finished (`place`, `ref`, `on`);
 - `open` / `close` / `rename`: open, put away, rename a thread's place.
 
@@ -328,6 +346,8 @@ hocus-panda. It is tried on a branch of its own, and may be dropped.
   (`~/.config/autostart/`), unless the package already does (in `/usr/share/applications` and
   `/etc/xdg/autostart`, under the same name). No token, no account, nothing leaves the computer.
   **[guaranteed]**
+- It keeps the whole conversation (§ 3): what is said in another door arrives as a copy, "on
+  Slack" beside its hour, without ringing nor counting as unread ([desktop](desktop.md) § 2.2).
 - Her answers in a thread you just used from a door go to that door; the rest goes to your main
   door, the first one of `doors` that is ready: put `desktop` first to have her write there.
 - **The engine stays without dependency**: the door's half is in the main module, tested with it;
@@ -488,7 +508,9 @@ Settled on 2026-11-20:
 
 - **One main door** for her messages, not all doors at once; an exchange stays in the door you
   wrote from (§ 3, #1).
-- **What is said in the terminal is copied** to the thread's channel (§ 3).
+- ~~**What is said in the terminal is copied** to the thread's channel (§ 3).~~ Replaced on
+  2026-12-15 (#1): copies go only to a door that keeps the whole conversation, the desktop app;
+  the messaging app gets none, and she catches you up when you come back to it.
 - **A thread becomes dormant after three weeks** without a message (§ 2).
 - **Fixed-time reminders also ring on the desktop** when a messaging app is connected (§ 3).
 - **One digest for all threads**, as today: when nothing has been said for a while, one pass goes

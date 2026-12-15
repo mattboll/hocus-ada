@@ -33,6 +33,9 @@ const (
 	Open   = "open"
 	Close  = "close"
 	Rename = "rename"
+	// Chosen tells a door that keeps the whole conversation that the person clicked Choice on
+	// the post Ask in the door From (#1).
+	Chosen = "chosen"
 )
 
 // Event is what a door tells the engine.
@@ -50,6 +53,9 @@ type Event struct {
 	Action  string   `json:"action,omitempty"` // created, renamed, archived
 	Title   string   `json:"title,omitempty"`
 	Who     string   `json:"who,omitempty"` // a stranger's identifier
+	// Copies, on ready: the door keeps the whole conversation, and takes a copy of what is said
+	// in the other doors (#1).
+	Copies bool `json:"copies,omitempty"`
 }
 
 // Button is a choice under a post.
@@ -79,11 +85,18 @@ type Command struct {
 	// shows the buttons leaves it out; one that cannot (a notification, the terminal) shows it.
 	Answer  string                `json:"answer,omitempty"`
 	Ask     string                `json:"ask,omitempty"`
+	Choice  string                `json:"choice,omitempty"` // in chosen
 	Place   string                `json:"place,omitempty"`
 	Ref     string                `json:"ref,omitempty"`
 	On      *bool                 `json:"on,omitempty"`
 	Threads map[string]ThreadInfo `json:"threads,omitempty"`
 	Inbox   string                `json:"inbox,omitempty"`
+	// Copy marks a post said in another door, sent to the doors that keep the whole
+	// conversation: shown without ringing, not counted as unread (#1). From names that door.
+	Copy bool   `json:"copy,omitempty"`
+	From string `json:"from,omitempty"`
+	// Yours marks a copy of a message the person wrote in the door From.
+	Yours bool `json:"yours,omitempty"`
 }
 
 // General is the thread that takes what has no topic yet; it always exists.
