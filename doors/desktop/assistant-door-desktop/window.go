@@ -308,6 +308,8 @@ func (u *ui) apply(v desk.ToWindow) {
 		u.carried(it)
 		if it.From == desk.Her {
 			delete(u.busy, it.Thread)
+		}
+		if it.From == desk.Her && !it.Copy { // a copy was seen in its own door (#1)
 			u.notify(it)
 		}
 		if it.Thread == u.current && !u.validating {
@@ -370,7 +372,7 @@ func (u *ui) unread(t string) int {
 	}
 	n := 0
 	for _, it := range items[from:] {
-		if it.From == desk.Her {
+		if it.From == desk.Her && !it.Copy {
 			n++
 		}
 	}

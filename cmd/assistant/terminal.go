@@ -130,6 +130,8 @@ func cmdChat(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "assistant chat:", err)
 		return 1
 	}
+	// The terminal shows what was said since last time before the session starts: no catching up.
+	turns.Keeps = func(d string) bool { return d == "terminal" }
 	turns.Post = func(cmd door.Command) {
 		// The terminal shows no buttons: how to answer goes with the text.
 		shown := cmd.Text
@@ -137,8 +139,9 @@ func cmdChat(args []string, out, errOut io.Writer) int {
 			shown += "\n" + cmd.Answer
 		}
 		fmt.Fprintf(out, "\n%s\n\n", shown)
-		if len(c.Doors) > 0 { // the conversation is whole in the messaging app too
+		if len(c.Doors) > 0 { // the conversation is whole in the doors that keep it (#1)
 			cmd.Label = say.Say(lang, "her_terminal")
+			cmd.Copy, cmd.From = true, "terminal"
 			outbox.Put(cmd)
 		}
 	}
@@ -153,7 +156,7 @@ func cmdChat(args []string, out, errOut io.Writer) int {
 		}
 		if len(c.Doors) > 0 {
 			outbox.Put(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: t.Name, Title: t.Title,
-				Label: say.Say(lang, "you_terminal"), Text: text})
+				Label: say.Say(lang, "you_terminal"), Text: text, Copy: true, From: "terminal", Yours: true})
 		}
 		err := turns.Handle(context.Background(), []turn.Msg{{Thread: t.Name, Text: text, When: time.Now(), Door: "terminal"}}, false)
 		if errors.Is(err, turn.ErrBusy) {

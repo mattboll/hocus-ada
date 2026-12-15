@@ -654,3 +654,62 @@ func TestAClickedAgentCardStartsItsInstruction(t *testing.T) {
 		t.Errorf("she learns: %q", line)
 	}
 }
+
+// The person comes back to a door that did not see the thread's last exchange: she is told, and
+// the cards of it still waiting are shown there again (#1).
+func TestComingBackToADoorThatMissedTheExchange(t *testing.T) {
+	tu, f, ps := setup(t, fakeclaude.Script{Result: "ok"})
+	window := map[string]bool{"desktop": true}
+	tu.Keeps = func(d string) bool { return window[d] }
+	say := func(door, text string) {
+		t.Helper()
+		if err := tu.Handle(context.Background(), []Msg{{Thread: "bike", Text: text, When: time.Now(), Door: door}}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prompt := func() string { calls := f.Calls(t); return calls[len(calls)-1].Stdin }
+
+	say("slack", "Which frame?")
+	if strings.Contains(prompt(), "# Where they write from") {
+		t.Error("told on a first message")
+	}
+	say("desktop", "And the L?")
+	if strings.Contains(prompt(), "# Where they write from") {
+		t.Error("told in the door that keeps everything")
+	}
+	os.MkdirAll(filepath.Join(tu.Paths.Home, reader.SkillsDir), 0o700)
+	os.WriteFile(reader.SkillPath(tu.Paths.Home, "prices"), []byte("description: a price\nreads: web shop.example\nform:\n  price: amount\n"), 0o600)
+	rec, err := tu.Exits.Stop(thread.Thread{Name: "bike", Title: "Bike"}, exit.EngineServer, exit.WebTool, tools.Exit,
+		json.RawMessage(`{"skill":"prices","brief":"The L frame."}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(ps.all)
+	say("slack", "hi")
+	p := prompt()
+	for _, want := range []string{"# Where they write from", "They write from Slack", "written in Desktop", "since they last wrote from there", "The 1 card(s)", "a short summary"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the prompt lacks %q:\n%s", want, p)
+		}
+	}
+	again := 0
+	for _, c := range ps.all[before:] {
+		if c.ID == rec.ID {
+			again++
+		}
+	}
+	if again != 1 {
+		t.Errorf("the waiting card was shown again %d times", again)
+	}
+	// Right after, the door has seen it: nothing more.
+	before = len(ps.all)
+	say("slack", "and?")
+	if strings.Contains(prompt(), "# Where they write from") {
+		t.Error("told twice")
+	}
+	for _, c := range ps.all[before:] {
+		if c.ID == rec.ID {
+			t.Error("the card was shown again twice")
+		}
+	}
+}

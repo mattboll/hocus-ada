@@ -54,6 +54,12 @@ One window, two columns: the sidebar (272 px, resizable 220–360) and the threa
 - **Buttons**: the first one is the accent (primary), a danger one is outlined in red, the others
   outlined. Clicked: replaced by "✓ <label> · you, <time>". A click that cannot reach her (not
   connected) is not taken: the buttons stay, a line says why.
+- **Said in another door** (#1, mockups: the "one conversation" canvas): a copy shows the door
+  beside its hour, "12:41 · on Slack"; your message written there is outlined with the accent
+  instead of tinted; a card keeps its buttons, and a click made in the other door shows as
+  "✓ <label> · you, <time>, on Slack". Where the conversation moves from one door to the other, a
+  rule says so ("Continued on Slack", "Continued here"); her messages are grouped only within one
+  door. A copy does not ring and does not count as unread.
 - **Reply** appears on hover or focus of her message (not on every message at rest), and with `R`
   on the focused message.
 - **She is answering**: three dots in her place under the last message, while she does; they go

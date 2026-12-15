@@ -2,6 +2,8 @@ package door
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -96,6 +99,7 @@ type proc struct {
 	stdin   io.Closer
 	ready   bool
 	alive   bool
+	copies  bool // it keeps the whole conversation (#1)
 	started time.Time
 	wmu     sync.Mutex
 }
@@ -274,7 +278,83 @@ func (s *Service) flush() {
 		}
 		return
 	}
-	s.Outbox.Flush(func(c Command) bool { return s.send(s.DoorFor(c.Thread), c) })
+	s.Outbox.Flush(func(c Command) bool {
+		if c.Copy { // said where no door of the service is, the terminal: a copy only
+			s.copy(c, "")
+			return true
+		}
+		to := s.DoorFor(c.Thread)
+		if !s.send(to, c) {
+			return false
+		}
+		if c.Type == Post {
+			s.copy(c, to)
+		}
+		return true
+	})
+}
+
+// Keeps says whether door keeps the whole conversation: it takes copies of the other doors.
+func (s *Service) Keeps(door string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.doors[door]
+	return p != nil && p.alive && p.ready && p.copies
+}
+
+// copy sends c, said in the door from, to the doors that keep the whole conversation, from
+// excepted. A door that is not running misses it (#1).
+func (s *Service) copy(c Command, from string) {
+	c.Copy = true
+	if c.From == "" {
+		c.From = from
+	}
+	s.mu.Lock()
+	var to []string
+	for _, name := range s.Config.Doors {
+		if p := s.doors[name]; name != from && p != nil && p.alive && p.ready && p.copies {
+			to = append(to, name)
+		}
+	}
+	s.mu.Unlock()
+	for _, name := range to {
+		s.send(name, c)
+	}
+}
+
+// copyID is the id of a copy of the person's message: no click or answer comes back to it.
+func copyID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return "c-" + hex.EncodeToString(b)
+}
+
+// yoursCopy is the copy of a message the person wrote in a door, for the doors that keep the
+// whole conversation.
+func (s *Service) yoursCopy(door string, e Event) Command {
+	th := e.Thread
+	if th == "" {
+		th = General
+	}
+	text := e.Text
+	for _, f := range e.Files {
+		text += "\n(" + filepath.Base(f) + ")"
+	}
+	return Command{Type: Post, ID: copyID(), Thread: th, Title: s.threads()[th].Title, Yours: true, From: door,
+		Label: say.Say(s.Config.Lang(), "you_in_door", Title(door)), Headline: firstLine(text), Text: text}
+}
+
+// Title is a door's name as the person reads it: slack, Slack.
+func Title(door string) string {
+	if door == "" {
+		return ""
+	}
+	return strings.ToUpper(door[:1]) + door[1:]
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return line
 }
 
 func (s *Service) threads() map[string]ThreadInfo {
@@ -289,11 +369,25 @@ func (s *Service) threads() map[string]ThreadInfo {
 	return t
 }
 
-// followThreads opens or closes in the main door the threads the engine opened or put away.
+// followThreads opens or closes in the main door, and in the doors that keep the whole
+// conversation, the threads the engine opened or put away.
 func (s *Service) followThreads() {
 	main := s.Main()
 	if main == "" {
 		return
+	}
+	to := []string{main}
+	s.mu.Lock()
+	for _, name := range s.Config.Doors {
+		if p := s.doors[name]; name != main && p != nil && p.alive && p.ready && p.copies {
+			to = append(to, name)
+		}
+	}
+	s.mu.Unlock()
+	send := func(c Command) {
+		for _, name := range to {
+			s.send(name, c)
+		}
 	}
 	now := s.threads()
 	if s.known == nil {
@@ -304,11 +398,11 @@ func (s *Service) followThreads() {
 		before, had := s.known[name]
 		switch {
 		case !t.Archived && (!had || before.Archived):
-			s.send(main, Command{Type: Open, Thread: name, Title: t.Title})
+			send(Command{Type: Open, Thread: name, Title: t.Title})
 		case t.Archived && had && !before.Archived:
-			s.send(main, Command{Type: Close, Thread: name})
+			send(Command{Type: Close, Thread: name})
 		case had && t.Title != before.Title:
-			s.send(main, Command{Type: Rename, Thread: name, Title: t.Title})
+			send(Command{Type: Rename, Thread: name, Title: t.Title})
 		}
 	}
 	s.known = now
@@ -320,7 +414,7 @@ func (s *Service) handle(ctx context.Context, in Incoming) {
 	case Ready:
 		s.mu.Lock()
 		if p := s.doors[in.Door]; p != nil {
-			p.ready = true
+			p.ready, p.copies = true, e.Copies
 		}
 		s.mu.Unlock()
 		s.send(in.Door, Command{Type: Hello, Threads: s.threads(), Inbox: s.Inbox()})
@@ -328,9 +422,15 @@ func (s *Service) handle(ctx context.Context, in Incoming) {
 		s.logf("door %s: %s", in.Door, e.Text)
 	case Message:
 		s.remember(in.Door, e.Thread)
+		if !s.Keeps(in.Door) {
+			s.copy(s.yoursCopy(in.Door, e), in.Door)
+		}
 		s.queue <- in
 	case Answer:
 		s.remember(in.Door, e.Thread)
+		if !s.Keeps(in.Door) {
+			s.copy(Command{Type: Chosen, Thread: e.Thread, Ask: e.Ask, Choice: e.Choice}, in.Door)
+		}
 		if s.Proposal != nil && s.Proposal(e) {
 			return
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,6 +185,10 @@ func (u *ui) messages(anchors map[string]fyne.CanvasObject) []fyne.CanvasObject 
 		if prev == nil || !sameDay(prev.When.Local(), it.When.Local()) {
 			out = append(out, newRule(dayName(it.When, now), cText3, cLine, false))
 		}
+		// Where the conversation moves from one door to another (#1).
+		if prev != nil && sameDay(prev.When.Local(), it.When.Local()) && placeOf(*prev) != placeOf(it) {
+			out = append(out, newRule(continued(placeOf(it)), cText3, cLine, false))
+		}
 		if it.ID == u.newFrom {
 			r := newRule(tr("New"), cAccentText, cAccentLine, true)
 			out = append(out, r)
@@ -191,10 +196,10 @@ func (u *ui) messages(anchors map[string]fyne.CanvasObject) []fyne.CanvasObject 
 		}
 		var o fyne.CanvasObject
 		if it.From == desk.You {
-			o = u.yours(it.Text, it.Files, it.ReplyTo, hour(it.When), nil)
+			o = u.yours(it.Text, it.Files, it.ReplyTo, hour(it.When)+where(it), nil, it.Copy)
 		} else {
 			grouped := prev != nil && prev.From == desk.Her && prev.Label == "" && it.Label == "" &&
-				it.When.Sub(prev.When) < 5*time.Minute && it.ID != u.newFrom
+				it.When.Sub(prev.When) < 5*time.Minute && it.ID != u.newFrom && placeOf(*prev) == placeOf(it)
 			o = u.hers(it, grouped)
 		}
 		if _, ok := anchors[it.ID]; !ok {
@@ -205,7 +210,7 @@ func (u *ui) messages(anchors map[string]fyne.CanvasObject) []fyne.CanvasObject 
 	}
 	for _, m := range u.sending {
 		if m.thread == u.current {
-			out = append(out, u.yours(m.text, m.files, m.replyTo, "", m))
+			out = append(out, u.yours(m.text, m.files, m.replyTo, "", m, false))
 		}
 	}
 	if _, ok := u.busy[u.current]; ok {
@@ -229,9 +234,9 @@ func (u *ui) hers(it desk.Item, grouped bool) fyne.CanvasObject {
 	if !grouped {
 		var meta *widget.RichText
 		if outside {
-			meta = line(seg(it.Label, cAmberText, sCaption, true, true), seg(" · "+hour(it.When), cText3, sCaption, false, false))
+			meta = line(seg(it.Label, cAmberText, sCaption, true, true), seg(" · "+hour(it.When)+where(it), cText3, sCaption, false, false))
 		} else {
-			meta = line(seg(tr("Assistant"), theme.ColorNameForeground, sCaption, true, true), seg(" · "+hour(it.When), cText3, sCaption, false, false))
+			meta = line(seg(tr("Assistant"), theme.ColorNameForeground, sCaption, true, true), seg(" · "+hour(it.When)+where(it), cText3, sCaption, false, false))
 		}
 		parts = append(parts, trimmed(meta))
 	}
@@ -311,6 +316,9 @@ func (u *ui) buttons(it desk.Item, h *hover) fyne.CanvasObject {
 		if it.ChosenAt.IsZero() {
 			who = strings.TrimSuffix(tr("you, %s", ""), ", ")
 		}
+		if it.ChosenIn != "" {
+			who += ", " + place(it.ChosenIn)
+		}
 		return container.NewBorder(nil, nil, container.NewCenter(icon("check", cAccentText, 14)), nil, trimmed(line(seg(label, theme.ColorNameForeground, sMeta, true, true), seg(" · "+who, cText2, sMeta, false, false))))
 	}
 	if it.Ask == "" {
@@ -341,8 +349,9 @@ func (u *ui) buttons(it desk.Item, h *hover) fyne.CanvasObject {
 }
 
 // yours is a message of the person's: on the right, tinted with the accent, the hour under it;
-// faded while the door has not carried it.
-func (u *ui) yours(body string, files []string, replyTo, when string, m *mine) fyne.CanvasObject {
+// faded while the door has not carried it; outlined instead of tinted when written in another
+// door (#1).
+func (u *ui) yours(body string, files []string, replyTo, when string, m *mine, elsewhere bool) fyne.CanvasObject {
 	var parts []fyne.CanvasObject
 	if replyTo != "" {
 		if r := u.find(replyTo); r != nil {
@@ -378,8 +387,54 @@ func (u *ui) yours(body string, files []string, replyTo, when string, m *mine) f
 	if m != nil {
 		bg.FillColor = alpha(nrgba(col(theme.ColorNamePrimary)), 0.07)
 	}
+	if elsewhere {
+		bg.FillColor = color.Transparent
+		bg.StrokeColor, bg.StrokeWidth = col(cAccentLine), 1
+	}
 	bubble := container.NewStack(bg, pad(9, 13, 8, 13, container.NewVBox(parts...)))
 	return container.New(&capped{max: 520, want: want + 26 + 8, right: true}, bubble)
+}
+
+// placeOf is the door an item was said in: "" for the window itself.
+func placeOf(it desk.Item) string {
+	if it.Copy {
+		return it.In
+	}
+	return ""
+}
+
+// place names a door the way a copy shows it: on Slack, in the terminal.
+func place(door string) string {
+	if door == "terminal" {
+		return tr("in the terminal")
+	}
+	return tr("on %s", titled(door))
+}
+
+func titled(door string) string {
+	if door == "" {
+		return ""
+	}
+	return strings.ToUpper(door[:1]) + door[1:]
+}
+
+// where is what follows a copy's hour: " · on Slack".
+func where(it desk.Item) string {
+	if p := placeOf(it); p != "" {
+		return " · " + place(p)
+	}
+	return ""
+}
+
+// continued is the rule where the conversation moves to another door, or back here.
+func continued(door string) string {
+	switch door {
+	case "":
+		return tr("Continued here")
+	case "terminal":
+		return tr("Continued in the terminal")
+	}
+	return tr("Continued on %s", titled(door))
 }
 
 func (u *ui) find(id string) *desk.Item {
