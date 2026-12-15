@@ -11,6 +11,7 @@ var table = map[string]map[string]string{
 	"en": {
 		"general":                     "General",
 		"turn_failed":                 "I couldn't answer you (%s). Try again in a moment.",
+		"claude_too_old":              "I couldn't answer you: Claude Code %s is older than %s, the oldest version tested, and I don't start on it. Run `claude update`, then write to me again.",
 		"from_outside":                "%s · from outside",
 		"browser_refused":             "Her browser was refused, for %s: %s. If the site needs them, add them to the skill's reads.",
 		"browser_without_proxy":       "Her browser goes without the engine's proxy (config.json): the skill's domains are only asked of her, not held.",
@@ -263,6 +264,7 @@ var table = map[string]map[string]string{
 	"fr": {
 		"general":                     "Général",
 		"turn_failed":                 "Je n'ai pas pu te répondre (%s). Réessaie dans un moment.",
+		"claude_too_old":              "Je n'ai pas pu te répondre : Claude Code %s est plus ancien que %s, la plus ancienne version testée, et je ne démarre pas dessus. Lance `claude update`, puis réécris-moi.",
 		"from_outside":                "%s · du dehors",
 		"browser_refused":             "Son navigateur a été refusé, pour %s : %s. Si le site en a besoin, ajoute-les aux lectures du skill.",
 		"browser_without_proxy":       "Son navigateur se passe du proxy du moteur (config.json) : les domaines du skill lui sont seulement demandés, pas tenus.",

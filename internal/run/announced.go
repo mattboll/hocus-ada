@@ -23,6 +23,10 @@ const AnnounceTimeout = time.Minute
 // (docs/architecture.md § 8). It names only the connectors connected by the time Claude Code is
 // ready: one may be missing from one start to the next (checked by TestRealAnnounced).
 func (r *Runner) Announced(ctx context.Context) ([]string, error) {
+	claude, err := r.claude(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if err := Prepare(r.Paths); err != nil {
 		return nil, err
 	}
@@ -39,10 +43,6 @@ func (r *Runner) Announced(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	claude := r.Claude
-	if claude == "" {
-		claude = "claude"
-	}
 	ctx, cancel := context.WithTimeout(ctx, AnnounceTimeout)
 	defer cancel()
 	// No --strict-mcp-config: what Claude Code loads by itself is what is asked.

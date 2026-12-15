@@ -34,6 +34,9 @@ type Script struct {
 	Child     bool     `json:"child"` // start a process that outlives the fake unless its group is killed
 	Raw       string   `json:"raw"`   // printed instead of the JSON answer, to simulate malformed output
 	Exit      int      `json:"exit"`  // exit status
+	// Version is what `claude --version` prints; a recent one when empty. That call is not
+	// recorded.
+	Version string `json:"version"`
 	// Files are written before answering, relative to the working folder, as a run's file tools
 	// would; an empty content removes the file.
 	Files map[string]string `json:"files"`
@@ -161,6 +164,14 @@ func play() int {
 	var s Script
 	if b, err := os.ReadFile(filepath.Join(dir, "script.json")); err == nil {
 		json.Unmarshal(b, &s)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		v := s.Version
+		if v == "" {
+			v = "2.1.999 (Claude Code)"
+		}
+		fmt.Println(v)
+		return 0
 	}
 	stdin, _ := readAll(os.Stdin)
 	wd, _ := os.Getwd()
