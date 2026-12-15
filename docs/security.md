@@ -118,6 +118,19 @@ that could not act, which made you carry messages between them (architecture § 
 
 ## 4. What Claude Code guarantees
 
+**Only on a version we tested.** Before it starts Claude Code, the engine asks its version
+(`claude --version`, asked again whenever the executable changes) and starts nothing on a version
+older than `run.MinClaude`, today **2.1.322**, the oldest one whose results are in § 9, nor on one
+whose version it cannot read. The person is told why and to run `claude update`; a background run
+fails with the same reason in the journal. **[guaranteed]** Older versions had sandbox escapes the
+guarantees below rely on: symlinks written outside the workspace (CVE-2026-39861,
+[GHSA-vp62-r36r-9xqp](https://github.com/anthropics/claude-code/security/advisories/GHSA-vp62-r36r-9xqp),
+fixed in 2.1.64) and git worktree path confusion (CVE-2026-55607,
+[GHSA-7835-87q9-rgvv](https://github.com/anthropics/claude-code/security/advisories/GHSA-7835-87q9-rgvv),
+fixed in 2.1.163). When an advisory touches the sandbox, the permissions or the hooks, the
+threshold is raised in the same change, to a version at least as recent as its fix and tested
+here.
+
 ### Permissions
 
 The engine starts each run with its own tools (`--tools`, `--allowedTools`,

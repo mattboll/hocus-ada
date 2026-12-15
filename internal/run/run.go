@@ -128,6 +128,10 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	if err := spec.check(); err != nil {
 		return Result{}, err
 	}
+	claude, err := r.claude(ctx)
+	if err != nil {
+		return Result{}, err
+	}
 	// The daily budget holds background runs; an answer to the person is never refused, and
 	// conversations have their own counter (docs/conversations.md § 10).
 	if budget := r.Config.DailyBudgetUSD; budget > 0 && !spec.AnswersPerson {
@@ -156,10 +160,6 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	}
 	defer os.RemoveAll(tmp)
 
-	claude := r.Claude
-	if claude == "" {
-		claude = "claude"
-	}
 	ctx, cancel := context.WithTimeout(ctx, spec.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, claude, r.args(spec, tmp)...)

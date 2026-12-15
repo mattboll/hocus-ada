@@ -177,6 +177,18 @@ func TestBudgetAndAlert(t *testing.T) {
 	}
 }
 
+func TestAnOldClaudeCodeIsSaid(t *testing.T) {
+	tu, f, ps := setup(t, fakeclaude.Script{Result: "ok", Version: "2.1.100 (Claude Code)"})
+	tu.Handle(context.Background(), []Msg{{Thread: "general", Text: "hi", When: time.Now()}}, true)
+	if len(ps.all) != 1 || !strings.Contains(ps.all[0].Text, "Claude Code 2.1.100 is older than "+run.MinClaude) ||
+		!strings.Contains(ps.all[0].Text, "`claude update`") {
+		t.Errorf("posts: %+v", ps.all)
+	}
+	if calls := f.Calls(t); len(calls) != 0 {
+		t.Errorf("%d runs started", len(calls))
+	}
+}
+
 func TestAFailedRunIsSaid(t *testing.T) {
 	tu, _, ps := setup(t, fakeclaude.Script{Raw: "garbage", Exit: 1})
 	tu.Handle(context.Background(), []Msg{{Thread: "general", Text: "hi", When: time.Now()}}, true)

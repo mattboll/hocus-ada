@@ -452,6 +452,9 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 func (t *Turns) answer(ctx context.Context, spec run.Spec) string {
 	res, err := t.Runner.Start(ctx, spec)
 	why := ""
+	if old, ok := run.IsTooOld(err); ok {
+		return say.Say(t.lang(), "claude_too_old", old.Have, old.Min)
+	}
 	switch {
 	case err != nil:
 		why = err.Error()
