@@ -94,6 +94,11 @@ func sample(t *testing.T) desk.ToWindow {
 			{ID: "b3", Thread: "bike", From: desk.Her, Label: "bike-watch · from outside", Headline: "The bike you are watching is 20% off until Sunday.",
 				Text: "Size M goes from 1,490 to 1,190, assembly included. The offer holds in the shop too.\n\nShall I tell you if it drops again before Sunday?",
 				Ask:  "b3", Buttons: yesNo, When: now.Add(-time.Hour)},
+			// Said on the messaging app, copied here (#1); then back in the window.
+			{ID: "b4", Thread: "bike", From: desk.You, Text: "And in size L?", Copy: true, In: "slack", When: now.Add(-40 * time.Minute)},
+			{ID: "b5", Thread: "bike", From: desk.Her, Headline: "Size L is 1,240 at the second shop.", Text: "Size L is 1,240 at the second shop.\n\nShall I ask them to keep one until Saturday?",
+				Ask: "b5", Buttons: yesNo, Chosen: "yes", ChosenAt: now.Add(-38 * time.Minute), ChosenIn: "slack", Copy: true, In: "slack", When: now.Add(-39 * time.Minute)},
+			{ID: "b6", Thread: "bike", From: desk.You, Text: "Thanks, I'll go on Saturday.", When: now.Add(-10 * time.Minute)},
 			{ID: "t1", Thread: "trip", From: desk.Her, Label: "Putting away · a file to put away", Headline: "Shall I put tickets.pdf (212 KB) in “Trips”?",
 				Ask: "t1", Buttons: []door.Button{{Choice: "put", Label: "Put it there", Style: "primary"}, {Choice: "no", Label: "Do not"}}, When: day(1, 18, 5)},
 			{ID: "g2", Thread: "general", From: desk.Her, Headline: "Add the cookbook to the gift ideas?", Ask: "g2", Buttons: yesNo,
@@ -133,6 +138,9 @@ func TestScreens(t *testing.T) {
 	if os.Getenv("ASSISTANT_DESKTOP_STATE") == "" {
 		if n := u.unread("bike"); n != 1 {
 			t.Errorf("bike unread: %d", n)
+		}
+		if u.unread("bike") != 1 {
+			t.Error("a copy counts as unread")
 		}
 		if d := u.decisions(""); len(d) != 2 || d[0].ID != "t1" {
 			t.Errorf("decisions: %v", d)
@@ -293,5 +301,24 @@ func TestTheScrollIsThePersons(t *testing.T) {
 	u.settle()
 	if !u.atBottom() {
 		t.Errorf("after sending: offset %v of %v", u.scroll.Offset.Y, u.scroll.Content.Size().Height-u.scroll.Size().Height)
+	}
+}
+
+func TestWhereACopyWasSaid(t *testing.T) {
+	was := lang
+	lang = "fr_FR.UTF-8"
+	defer func() { lang = was }()
+	slack := desk.Item{Copy: true, In: "slack"}
+	if got := where(slack); got != " · sur Slack" {
+		t.Errorf("where: %q", got)
+	}
+	if got := where(desk.Item{Copy: true, In: "terminal"}); got != " · dans le terminal" {
+		t.Errorf("the terminal: %q", got)
+	}
+	if got := where(desk.Item{In: "slack"}); got != "" {
+		t.Errorf("not a copy: %q", got)
+	}
+	if continued("slack") != "Suite sur Slack" || continued("") != "Suite ici" {
+		t.Errorf("rules: %q, %q", continued("slack"), continued(""))
 	}
 }
