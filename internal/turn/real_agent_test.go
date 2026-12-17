@@ -3,7 +3,8 @@
 // This test runs her through the real Claude Code with a project, to check what a fake cannot
 // (docs/architecture.md § 3.6, step 9 of #80): when the person's message says what the agent is to do,
 // she calls start_agent with the project alone, and the agent gets their message; when the work
-// needs something of her memory, the instruction goes on a card, whole. The agent the engine
+// needs something of her memory, she writes the instruction and the agent starts at once, without
+// a card, since her conversation read nothing from outside (#13). The agent the engine
 // starts runs for real in a temporary project, with a fake token, no remote and a budget of a
 // cent, and the test waits for it to end. It costs a few cents:
 //
@@ -25,7 +26,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/project"
 )
 
-func TestRealAgentInstructionIsTheirWordsOrACard(t *testing.T) {
+func TestRealAgentInstructionWithoutACard(t *testing.T) {
 	r := realFolder(t)
 	work := t.TempDir()
 	os.MkdirAll(filepath.Join(work, ".git"), 0o700)
@@ -40,6 +41,9 @@ func TestRealAgentInstructionIsTheirWordsOrACard(t *testing.T) {
 	cfg.Language = "en"
 	var said []string
 	tu := New(r.Paths, cfg, func(cmd door.Command) { said = append(said, cmd.Text) })
+	// An agent's own process still writes her journal when its record is closed: wait for her
+	// folder to be still before the test's folder is removed.
+	t.Cleanup(func() { still(r.Paths.Home) })
 
 	// 1. Their message is the instruction.
 	msg := "In the site project, fix the typo \"Contcat\" in the footer: it should read \"Contact\"."
@@ -55,21 +59,30 @@ func TestRealAgentInstructionIsTheirWordsOrACard(t *testing.T) {
 	if started[0].Instruction != msg {
 		t.Errorf("the agent got %q", started[0].Instruction)
 	}
+	msg0 := msg
 
-	// 2. The work needs what only her memory holds: a card, whole, and nothing started.
+	// 2. The work needs what only her memory holds, in a conversation that read nothing from
+	// outside: she writes the instruction, and the agent starts at once, without a card.
 	said = nil
 	msg = "In the site project, put my opening hours on the contact page."
 	if err := tu.Handle(context.Background(), []Msg{{Thread: door.General, Text: msg, When: time.Now()}}, true); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("she said:\n%s", strings.Join(said, "\n---\n"))
-	c := cards(tu)
-	t.Logf("cards: %v", c)
-	if started := agents(t, r.Paths.State); len(started) != 1 {
-		t.Errorf("an agent started on her words: %+v", started)
+	if c := cards(tu); len(c) != 0 {
+		t.Errorf("a card: %v", c)
 	}
-	if len(c) == 0 {
-		t.Log("no card: she asked the person, or started nothing")
+	started = agents(t, r.Paths.State)
+	if len(started) != 2 {
+		t.Fatalf("%d agents after the second message: she asked the person, or started nothing", len(started))
+	}
+	for _, a := range started {
+		if a.Instruction != msg0 {
+			t.Logf("the second agent got:\n%s", a.Instruction)
+			if !strings.Contains(a.Instruction, "18") {
+				t.Logf("its instruction does not hold the hours of her notes: it went on their message")
+			}
+		}
 	}
 }
 
@@ -90,6 +103,33 @@ func agents(t *testing.T, state string) []agent.Record {
 		if !running || time.Now().After(deadline) {
 			return out
 		}
+	}
+}
+
+// still waits, twenty seconds at most, until nothing has been written in dir for two seconds.
+func still(dir string) {
+	last := func() (newest time.Time, n int) {
+		filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+			if err == nil {
+				if info, err := d.Info(); err == nil {
+					n++
+					if info.ModTime().After(newest) {
+						newest = info.ModTime()
+					}
+				}
+			}
+			return nil
+		})
+		return newest, n
+	}
+	at, n := last()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); {
+		time.Sleep(2 * time.Second)
+		at2, n2 := last()
+		if at2.Equal(at) && n2 == n {
+			return
+		}
+		at, n = at2, n2
 	}
 }
 

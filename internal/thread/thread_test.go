@@ -212,3 +212,46 @@ func TestEveryRoleIsDeniedTheThreadList(t *testing.T) {
 		t.Error("the routes are in her folder")
 	}
 }
+
+func TestWhatThePersonSaidAndThePermits(t *testing.T) {
+	s := OpenStore(t.TempDir())
+	now := time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
+	s.Say("bike", now.Add(-SaidAge-time.Hour), "an old message")
+	s.Say("bike", now.Add(-time.Hour), "  ")
+	for i := 0; i < SaidKept+2; i++ {
+		s.Say("bike", now.Add(time.Duration(i)*time.Second), strings.Repeat("é", SaidLength+i))
+	}
+	rec, _ := s.Get("bike")
+	if len(rec.Said) != SaidKept || strings.Contains(rec.Said[0].Text, "old") {
+		t.Fatalf("%d messages kept", len(rec.Said))
+	}
+	if last := rec.Said[SaidKept-1]; last.Text != strings.Repeat("é", SaidLength)+" […]" || !last.When.Equal(now.Add(time.Duration(SaidKept+1)*time.Second)) {
+		t.Errorf("the last message: %d characters, %v", len([]rune(last.Text)), last.When)
+	}
+	// A permit is used once, holds a few minutes, and names one call of one thread.
+	s.Permit("bike", "a", now)
+	s.Permit("bike", "b", now.Add(time.Minute))
+	if ok, _ := s.UsePermit("general", "a", now); ok {
+		t.Error("a permit of another thread")
+	}
+	if ok, _ := s.UsePermit("bike", "a", now.Add(time.Minute)); !ok {
+		t.Error("no permit")
+	}
+	if ok, _ := s.UsePermit("bike", "a", now.Add(time.Minute)); ok {
+		t.Error("a permit used twice")
+	}
+	if ok, _ := s.UsePermit("bike", "b", now.Add(time.Minute+PermitAge)); ok {
+		t.Error("an old permit")
+	}
+	s.Permit("bike", "c", now)
+	s.NoPermit("bike")
+	if ok, _ := s.UsePermit("bike", "c", now); ok {
+		t.Error("a permit after the session read outside content")
+	}
+	// The person's messages outlive the session: the day after, a brief is still written from them.
+	s.OperatorSession("bike", now, t.TempDir())
+	s.EndSessions()
+	if rec, _ := s.Get("bike"); len(rec.Said) != SaidKept {
+		t.Errorf("the night dropped the person's messages: %d", len(rec.Said))
+	}
+}

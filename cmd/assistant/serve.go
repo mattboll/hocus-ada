@@ -21,7 +21,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/deposit"
 	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/door"
-	"github.com/mattboll/hocus-ada/internal/exit"
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/improve"
@@ -433,12 +432,6 @@ func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	}}
 	s.Deposit = func(ctx context.Context, resource, file string, values map[string]string) error {
 		return deposit.New(p, c, post).Hers(ctx, th, resource, file, values)
-	}
-	// A web run's brief or an agent's instruction she wrote herself: shown on a card, started on
-	// the person's click (§ 3.3, § 3.6).
-	s.Stop = func(tool string, args json.RawMessage) (string, error) {
-		rec, err := exit.New(p, c, post).Stop(th, exit.EngineServer, tool, tools.Exit, args)
-		return rec.ID, err
 	}
 	if err := s.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		return 1

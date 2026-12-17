@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mattboll/hocus-ada/internal/mark"
+	"github.com/mattboll/hocus-ada/internal/operator"
 	"github.com/mattboll/hocus-ada/internal/thread"
 )
 
@@ -55,6 +57,51 @@ func TestTheMarkHook(t *testing.T) {
 	} {
 		if code, e := hook(in, op...); code != want || code == 2 && !strings.Contains(e, "read outside content") {
 			t.Errorf("marked, %s: %d %q", in, code, e)
+		}
+	}
+	// Words of hers for a web run or an agent (#13). From a session that read no outside content
+	// they pass, and the hook leaves a permit for exactly that call; the call that starts a web
+	// run marks the session, and is the last her words go in.
+	web, _, _ := store.OperatorSession("socks", time.Now(), t.TempDir())
+	wop := []string{"operator", "socks", web.ID}
+	hers := operator.Read{Skill: "prices", Brief: "Wool socks, size 43."}
+	agent := operator.StartAgent{Project: "app", Instruction: "Fix the parser."}
+	in := func(tool string, q any) string {
+		b, _ := json.Marshal(map[string]any{"tool_name": tool, "tool_input": q})
+		return string(b)
+	}
+	if code, e := hook(in(operator.AgentTool, agent), wop...); code != 0 {
+		t.Fatalf("her instruction, clean: %d %s", code, e)
+	}
+	if code, e := hook(in(operator.ReadTool, hers), wop...); code != 0 {
+		t.Fatalf("her brief, clean: %d %s", code, e)
+	}
+	if touched, _ := store.Touched("socks", web.ID); !touched {
+		t.Error("a web run started and the session is not marked")
+	}
+	for _, key := range []string{hers.Permit(), agent.Permit()} {
+		if ok, _ := store.UsePermit("socks", key, time.Now()); !ok {
+			t.Error("no permit for words of hers from a clean session")
+		}
+		if ok, _ := store.UsePermit("socks", key, time.Now()); ok {
+			t.Error("a permit used twice")
+		}
+	}
+	// Marked: her words are refused and leave no permit; the skill or the project alone passes,
+	// without a permit either, so the engine's tool writes the brief from the person's messages.
+	store.Permit("socks", "left-from-before", time.Now())
+	for q, want := range map[string]int{
+		in(operator.ReadTool, hers): 2, in(operator.ReadTool, operator.Read{Skill: "prices", Targets: []string{"https://shop.example/m"}}): 2,
+		in(operator.AgentTool, agent):                         2,
+		in(operator.ReadTool, operator.Read{Skill: "prices"}): 0, in(operator.AgentTool, operator.StartAgent{Project: "app"}): 0,
+	} {
+		if code, e := hook(q, wop...); code != want || code == 2 && !strings.Contains(e, "from the person's own messages") {
+			t.Errorf("marked, %s: %d %q", q, code, e)
+		}
+	}
+	for _, key := range []string{hers.Permit(), agent.Permit(), operator.Read{Skill: "prices"}.Permit(), operator.StartAgent{Project: "app"}.Permit(), "left-from-before"} {
+		if ok, _ := store.UsePermit("socks", key, time.Now()); ok {
+			t.Error("a permit in a session that read outside content")
 		}
 	}
 	// A session that is not the thread's is trusted no more.

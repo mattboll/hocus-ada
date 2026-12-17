@@ -143,6 +143,11 @@ func TestEveryRunHasLimits(t *testing.T) {
 		"no kind":    func(s *Spec) { s.Kind = "" },
 		"no role":    func(s *Spec) { s.Role = "" },
 		"no id":      func(s *Spec) { s.Session = Session{Mode: Resume} },
+		// A run that writes a brief from the person's words has nothing to act or read with (#13).
+		"a composer with a tool":    func(s *Spec) { s.Role, s.Tools = Composer, []string{"Read"} },
+		"a composer with a rule":    func(s *Spec) { s.Role, s.Tools, s.Allow = Composer, nil, []string{"mcp__mail__search"} },
+		"a composer with a server":  func(s *Spec) { s.Role, s.Tools, s.MCPConfig = Composer, nil, "/tmp/mcp.json" },
+		"a composer with a network": func(s *Spec) { s.Role, s.Tools, s.AllowedDomains = Composer, nil, []string{"shop.example"} },
 	} {
 		s := spec()
 		change(&s)

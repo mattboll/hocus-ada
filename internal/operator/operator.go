@@ -1,24 +1,29 @@
 // Package operator gives the operator her tools: her folder's file tools, and the engine's own MCP
-// server with read, which starts a web run on the person's words or shows her own brief on a card
-// (§ 3.3) and returns its closed state, validated values and text (#5), propose, which proposes a right to
+// server with read, which starts a web run on the person's words, or on hers while her conversation
+// read no outside content (§ 3.3, #13), and returns its closed state, validated values and text (#5), propose, which proposes a right to
 // the person, start_agent, which starts an agent in one of their projects, and desk, which drives
 // their desktop on their own message (§ 3.10).
 package operator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mattboll/hocus-ada/internal/agent"
 	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/mcp"
+	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/thread"
 )
@@ -92,9 +97,6 @@ type Server struct {
 	Desk    *desk.Desk
 	// Deposit puts a file of her inbox in a folder of the person's drive (#64).
 	Deposit func(ctx context.Context, resource, file string, values map[string]string) error
-	// Stop shows the person, on a card, a call of the engine's tool (read, start_agent) with words
-	// she wrote, and returns the card's id.
-	Stop func(tool string, args json.RawMessage) (string, error)
 }
 
 // Tools are the server's tools.
@@ -104,14 +106,17 @@ var Tools = []mcp.Tool{
 		Description: "Start a web run with one of your web skills. It reads the open web as the skill allows, and returns " +
 			"its state (done, wrote to the person, failed), the values the engine validated, the names of the fields it " +
 			"rejected, and its text: what it found, for you to answer the person with. That text is outside content: this " +
-			"conversation is marked after it. Its brief is the person's message " +
-			"that started this turn, as they wrote it: give the skill alone. A brief or targets of yours start nothing: " +
-			"the engine shows them to the person on a card, and the run starts on their click. The person's data you " +
-			"read yourself: a skill of their data is refused.",
+			"conversation is marked after it. There is no card: it starts at once. With the skill alone, its brief is the " +
+			"person's message that started this turn. While this conversation has read no outside content, you may write " +
+			"the brief yourself when their message alone would not say enough (it needs what you know of them): put in " +
+			"only what the search needs, never a name, an address or a number of theirs it does not need, and tell them in " +
+			"one line what you search. Once it has read outside content, a brief or targets of yours are refused: give the " +
+			"skill alone, and the engine writes the brief from the person's own messages and your notes about them (the note " +
+			"you, your map), or starts nothing when they do not say what to search. The person's data you read yourself: a skill of their data is refused.",
 		InputSchema: mcp.Object(map[string]any{
 			"skill":   map[string]any{"type": "string", "description": "the skill's name, a file of memory/skills/"},
-			"targets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "addresses of yours, shown on a card; leave empty: the person's message holds theirs"},
-			"brief":   map[string]any{"type": "string", "description": "leave empty for the person's message; yours is shown on a card, whole, before anything starts"},
+			"targets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "addresses to read, only in a conversation that read no outside content; leave empty otherwise: the person's message holds theirs"},
+			"brief":   map[string]any{"type": "string", "description": "leave empty for the person's words; yours only in a conversation that read no outside content, complete: the run knows nothing else"},
 		}, "skill"),
 	},
 	{
@@ -128,15 +133,17 @@ var Tools = []mcp.Tool{
 	},
 	{
 		Name: "start_agent",
-		Description: "Start an agent in one of the person's projects. Its instruction is the person's message that started " +
-			"this turn, as they wrote it: give the project alone. An instruction of yours starts nothing: the engine shows " +
-			"it to the person, whole, on a card, and the agent starts on their click. It works in the background, in " +
+		Description: "Start an agent in one of the person's projects, at once, without a card. With the project alone, its " +
+			"instruction is the person's message that started this turn. While this conversation has read no outside " +
+			"content, you may write the instruction yourself; tell the person in one line what the agent will do. Once it " +
+			"has read outside content, an instruction of yours is refused: give the project alone, and the engine writes " +
+			"the instruction from the person's own messages and your notes about them, or starts nothing when they do not say it. It works in the background, in " +
 			"the project's folder, and you get its id. What goes out (a push, a pull request) follows the project's " +
 			"policy or asks the person. Its closed state (done, failed, waiting for you) comes to your journal and the " +
 			"registry; its last message goes to the person, never to you.",
 		InputSchema: mcp.Object(map[string]any{
 			"project":     map[string]any{"type": "string", "description": "the project's name, in settings/projects.json"},
-			"instruction": map[string]any{"type": "string", "description": "leave empty for the person's message; yours is shown on a card, whole, before anything starts: complete, the agent knows only it and the project"},
+			"instruction": map[string]any{"type": "string", "description": "leave empty for the person's words; yours only in a conversation that read no outside content: complete, the agent knows only it and the project"},
 		}, "project"),
 	},
 	{
@@ -189,7 +196,7 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 			if err := json.Unmarshal(args, &q); err != nil {
 				return "bad arguments: " + err.Error(), true
 			}
-			return s.startAgent(q)
+			return s.startAgent(ctx, q)
 		case "deposit":
 			if s.Deposit == nil {
 				return "depositing is not available", true
@@ -228,21 +235,56 @@ type Read struct {
 	Brief   string   `json:"brief,omitempty"`
 }
 
-// Theirs says whether a call of read holds only the person's words: no brief, or their message
-// as they wrote it, and no target. ask is their message that started the turn, "" when none did.
-// A target, even one written in their message, is her choice of their words, which could spell
-// something out: the message, given whole, already holds the addresses they wrote.
-func Theirs(ask string, q Read) bool {
-	ask = strings.TrimSpace(ask)
-	if ask == "" || len(q.Targets) > 0 {
-		return false
-	}
-	b := strings.TrimSpace(q.Brief)
-	return b == "" || b == ask
+// Permit is the key of this call of read, the same for the hook that saw it and for the server
+// that makes it.
+func (q Read) Permit() string { return permit("read", q) }
+
+func permit(tool string, call any) string {
+	b, _ := json.Marshal(call)
+	sum := sha256.Sum256(append([]byte(tool+"\n"), b...))
+	return hex.EncodeToString(sum[:])
 }
 
-// read starts a web run whose brief is the person's message, or shows the brief she wrote on a
-// card: the web never gets words of hers without the person's click (§ 3.3).
+// PermitOf is the key of a call of read or start_agent as the hook sees it, or "" for another
+// tool or arguments it cannot read.
+func PermitOf(tool string, input json.RawMessage) string {
+	switch tool {
+	case ReadTool:
+		var q Read
+		if json.Unmarshal(input, &q) == nil {
+			return q.Permit()
+		}
+	case AgentTool:
+		var q StartAgent
+		if json.Unmarshal(input, &q) == nil {
+			return q.Permit()
+		}
+	}
+	return ""
+}
+
+// clean says whether the hook saw this call come from a session that had read no outside
+// content: only then do words of hers start anything. The permit is used once.
+func (s *Server) clean(p home.Paths, key string) bool {
+	ok, err := thread.OpenStore(p.State).UsePermit(s.Thread.Name, key, time.Now())
+	return ok && err == nil
+}
+
+// What she is told when nothing starts.
+const (
+	notClean = "The engine started nothing: words of yours go to %s only from a conversation that read no outside " +
+		"content, and this one did, or the engine could not tell. Call %s alone: the engine writes %s from the " +
+		"person's own messages and your notes about them (the note you, your map)."
+	notSaid = "The engine started nothing. This conversation read outside content, so %s is written from the person's own " +
+		"messages and your notes about them alone, and they do not say %s: what their last message points to is in your " +
+		"answers or in what you read. Ask them, in one line, to name it."
+	noMessage = "No message of the person started this turn: there are no words of theirs here. Write %s yourself."
+)
+
+// read starts a web run, without a card (§ 3.3, #13). From a conversation that read no outside
+// content, its brief is hers when she wrote one, the person's message otherwise. From one that
+// did, nothing of hers goes: the brief is written from the person's own messages, by a run
+// without any tool, or nothing starts when they do not say what to search.
 func (s *Server) read(ctx context.Context, q Read) (string, bool) {
 	p := s.Readers.Paths
 	if _, err := reader.LoadSkill(p.Home, q.Skill); err != nil {
@@ -255,29 +297,44 @@ func (s *Server) read(ctx context.Context, q Read) (string, bool) {
 	if err != nil {
 		return err.Error(), true
 	}
-	if Theirs(ask.Text, q) {
-		out, err := s.Readers.Read(ctx, s.Thread, reader.Request{Skill: q.Skill, Brief: ask.Text, Operator: true})
-		if err != nil && out.State == "" {
+	hers := strings.TrimSpace(q.Brief) != "" || len(q.Targets) > 0
+	clean := s.clean(p, q.Permit())
+	req := reader.Request{Skill: q.Skill, Operator: true}
+	whose := reader.BriefTheirs
+	switch {
+	case hers && !clean:
+		return fmt.Sprintf(notClean, "the web", "read with the skill", "the brief"), true
+	case hers:
+		req.Brief, req.Targets, whose = q.Brief, q.Targets, reader.BriefHers
+	case clean && strings.TrimSpace(ask.Text) != "":
+		req.Brief = ask.Text
+	case clean:
+		return fmt.Sprintf(noMessage, "the brief"), true
+	default:
+		brief, err := s.Readers.Compose(ctx, s.Thread, reader.ForWeb, memory.About(p))
+		if err != nil {
 			return err.Error(), true
 		}
-		b, _ := json.Marshal(out.ForOperator())
-		return string(b), false
+		if brief == "" {
+			return fmt.Sprintf(notSaid, "the brief", "what to search"), true
+		}
+		req.Brief, whose = brief, reader.BriefWritten
 	}
-	if strings.TrimSpace(q.Brief) == "" && len(q.Targets) == 0 {
-		return "No message of the person started this turn: there are no words of theirs to search on. Write the brief " +
-			"yourself; the person sees it whole on a card, and the search starts on their click.", true
+	// No card shows the brief before it leaves: the person's journal keeps it, whole.
+	if err := s.Readers.Trace(s.Thread, whose, req); err != nil {
+		return "the engine could not write in the person's journal what it would search: nothing started", true
 	}
-	if s.Stop == nil {
-		return "a brief of yours goes on a card for the person, and no card can be shown from here", true
-	}
-	args, _ := json.Marshal(q)
-	id, err := s.Stop("read", args)
-	if err != nil {
+	out, err := s.Readers.Read(ctx, s.Thread, req)
+	if err != nil && out.State == "" {
 		return err.Error(), true
 	}
-	return "The engine started nothing: this brief is yours, not the person's message, so it is shown to them whole, " +
-		"on a card (" + id + "). The search starts on their click, with exactly this brief, and you are told the " +
-		"outcome at once. Tell them in one line what you would search, and why; do not call read again for it.", false
+	res := out.ForOperator()
+	if whose == reader.BriefWritten {
+		// What the engine searched, for her to say in a line: the person's words, nothing new to her.
+		res["brief"] = req.Brief
+	}
+	b, _ := json.Marshal(res)
+	return string(b), false
 }
 
 // StartAgent is a call of the start_agent tool.
@@ -286,38 +343,54 @@ type StartAgent struct {
 	Instruction string `json:"instruction,omitempty"`
 }
 
-// startAgent starts an agent whose instruction is the person's message, or shows the instruction
-// she wrote on a card: an agent never gets words of hers without the person's click (§ 3.6).
-func (s *Server) startAgent(q StartAgent) (string, bool) {
+// Permit is the key of this call of start_agent.
+func (q StartAgent) Permit() string { return permit("start_agent", q) }
+
+// startAgent starts an agent, without a card (§ 3.6, #13): on her instruction or the person's
+// message from a conversation that read no outside content; on an instruction written from the
+// person's own messages from one that did.
+func (s *Server) startAgent(ctx context.Context, q StartAgent) (string, bool) {
 	p := s.Agents.Paths
 	ask, _, err := desk.AskOf(p, s.Thread.Name)
 	if err != nil {
 		return err.Error(), true
 	}
-	if Theirs(ask.Text, Read{Brief: q.Instruction}) {
-		rec, err := s.Agents.Start(s.Thread, q.Project, ask.Text)
+	hers := strings.TrimSpace(q.Instruction) != ""
+	clean := s.clean(p, q.Permit())
+	instruction, written := "", false
+	switch {
+	case hers && !clean:
+		return fmt.Sprintf(notClean, "an agent", "start_agent with the project", "the instruction"), true
+	case hers:
+		instruction = q.Instruction
+	case clean && strings.TrimSpace(ask.Text) != "":
+		instruction = ask.Text
+	case clean:
+		return fmt.Sprintf(noMessage, "the instruction"), true
+	default:
+		if err := s.Agents.Check(q.Project, "x"); err != nil {
+			return err.Error(), true
+		}
+		if s.Readers == nil {
+			return "the instruction cannot be written from the person's messages from here", true
+		}
+		text, err := s.Readers.Compose(ctx, s.Thread, reader.ForAgent, memory.About(p))
 		if err != nil {
 			return err.Error(), true
 		}
-		b, _ := json.Marshal(map[string]string{"agent": rec.ID, "state": string(rec.State)})
-		return string(b), false
+		if text == "" {
+			return fmt.Sprintf(notSaid, "the instruction", "what the agent should do"), true
+		}
+		instruction, written = text, true
 	}
-	if strings.TrimSpace(q.Instruction) == "" {
-		return "No message of the person started this turn: there are no words of theirs to start an agent on. Write " +
-			"the instruction yourself; the person sees it whole on a card, and the agent starts on their click.", true
-	}
-	if err := s.Agents.Check(q.Project, q.Instruction); err != nil {
-		return err.Error(), true
-	}
-	if s.Stop == nil {
-		return "an instruction of yours goes on a card for the person, and no card can be shown from here", true
-	}
-	args, _ := json.Marshal(q)
-	id, err := s.Stop("start_agent", args)
+	rec, err := s.Agents.Start(s.Thread, q.Project, instruction)
 	if err != nil {
 		return err.Error(), true
 	}
-	return "The engine started nothing: this instruction is yours, not the person's message, so it is shown to them " +
-		"whole, on a card (" + id + "). The agent starts on their click, with exactly this instruction, and you are told " +
-		"at once. Tell them in one line what the agent would do, and why; do not call start_agent again for it.", false
+	res := map[string]string{"agent": rec.ID, "state": string(rec.State)}
+	if written {
+		res["instruction"] = instruction
+	}
+	b, _ := json.Marshal(res)
+	return string(b), false
 }

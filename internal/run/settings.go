@@ -34,10 +34,14 @@ const (
 	// memory, has no file tool, and calls the desktop server's allowed tools, each call checked by
 	// a hook. The screen is outside content (docs/architecture.md § 3.10).
 	Desk Role = "desk"
+	// Composer writes a web run's brief or an agent's instruction from the person's own messages,
+	// when the conversation that asks read outside content: it reads only those messages, given
+	// by the engine, and has no tool at all (docs/architecture.md § 3.3).
+	Composer Role = "brief"
 )
 
 // Roles lists every role, for tests and checks.
-var Roles = []Role{Operator, Reader, WebReader, Dream, Agent, Depositor, Exiter, Desk}
+var Roles = []Role{Operator, Reader, WebReader, Dream, Agent, Depositor, Exiter, Desk, Composer}
 
 // LoadsConnectors says whether the role may load the account's connectors: those whose
 // permissions allow only one resource's tools, and the operator, whose every call of a server's

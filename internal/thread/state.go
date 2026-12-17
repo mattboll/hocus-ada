@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -63,7 +64,27 @@ type Record struct {
 	// last message (#1).
 	Doors map[string]time.Time `json:"doors,omitempty"`
 	Held  string               `json:"held,omitempty"`
+	// Said is the person's last messages in the thread, as they wrote them, kept by the engine:
+	// what a brief is written from when the conversation read outside content (#13).
+	Said []Said `json:"said,omitempty"`
+	// Permits are the calls of the engine's tools the hook saw from a session that had read no
+	// outside content, by their key: her words go to a web run or an agent only with one (#13).
+	Permits map[string]time.Time `json:"permits,omitempty"`
 }
+
+// Said is one message of the person.
+type Said struct {
+	When time.Time `json:"when"`
+	Text string    `json:"text"`
+}
+
+// What is kept of the person's messages in a thread, and how long a permit holds.
+const (
+	SaidKept   = 20
+	SaidLength = 2000
+	SaidAge    = 7 * 24 * time.Hour
+	PermitAge  = 5 * time.Minute
+)
 
 // Store keeps the threads' state in the engine's state, outside her folder: no run can redirect
 // a route or resume a session it should not.
@@ -146,6 +167,66 @@ func (s *Store) Wrote(name, door string, when time.Time) error {
 		r.Doors[door], r.Held = when, door
 		return nil
 	})
+}
+
+// Say keeps a message of the person in the thread: the last SaidKept, of SaidAge at most, each
+// cut at SaidLength characters.
+func (s *Store) Say(name string, when time.Time, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if r := []rune(text); len(r) > SaidLength {
+		text = string(r[:SaidLength]) + " […]"
+	}
+	return s.Update(name, func(r *Record) error {
+		var kept []Said
+		for _, m := range r.Said {
+			if when.Sub(m.When) < SaidAge {
+				kept = append(kept, m)
+			}
+		}
+		kept = append(kept, Said{When: when, Text: text})
+		if len(kept) > SaidKept {
+			kept = kept[len(kept)-SaidKept:]
+		}
+		r.Said = kept
+		return nil
+	})
+}
+
+// Permit keeps that the call of key was made from a session that had read no outside content.
+func (s *Store) Permit(name, key string, now time.Time) error {
+	return s.Update(name, func(r *Record) error {
+		permits := map[string]time.Time{key: now}
+		for k, at := range r.Permits {
+			if k != key && now.Sub(at) < PermitAge {
+				permits[k] = at
+			}
+		}
+		r.Permits = permits
+		return nil
+	})
+}
+
+// NoPermit drops every permit of the thread: its session read outside content.
+func (s *Store) NoPermit(name string) error {
+	return s.Update(name, func(r *Record) error {
+		r.Permits = nil
+		return nil
+	})
+}
+
+// UsePermit says whether the call of key has a permit, and takes it: it is used once.
+func (s *Store) UsePermit(name, key string, now time.Time) (bool, error) {
+	ok := false
+	err := s.Update(name, func(r *Record) error {
+		at, has := r.Permits[key]
+		delete(r.Permits, key)
+		ok = has && now.Sub(at) < PermitAge && !now.Before(at.Add(-time.Minute))
+		return nil
+	})
+	return ok && err == nil, err
 }
 
 // Update changes a thread's record under the store's lock.

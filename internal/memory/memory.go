@@ -225,6 +225,16 @@ func View(p home.Paths, now time.Time) string {
 	return sb.String()
 }
 
+// About is what the run that writes a brief from the person's own words is given of her clean
+// memory: the note about the person and her map, which only clean runs write (#13). Without it,
+// "near where I live" names no place.
+func About(p home.Paths) string {
+	var sb strings.Builder
+	section(&sb, "The person (memory/notes/you.md)", file(p.Home, YouFile), 8000)
+	section(&sb, "The assistant's map of who and what matters to them (memory/MAP.md)", file(p.Home, MapFile), 12000)
+	return sb.String()
+}
+
 func section(sb *strings.Builder, title, text string, limit int) {
 	text = strings.TrimSpace(text)
 	if len(text) > limit {

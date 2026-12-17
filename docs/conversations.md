@@ -419,8 +419,9 @@ Nothing answers: the computer is asleep. The next morning at 8:50, you open it.
   **[guaranteed]**
 - Seeing the missing night. **[hoped]** (very likely: the booking is in the thread's summary,
   from your own words)
-- If you say yes, she starts a web run on your words ("yes" is not a search, so her brief goes on
-  a card first); the rooms it finds go to you. **[guaranteed]**
+- If you say yes, she starts a web run ("yes" is not a search: she writes the brief when her
+  conversation has read nothing from outside, and the engine writes it from your own messages
+  otherwise); she answers you with the rooms it finds. **[guaranteed]**
 
 ### A card, from the phone
 
