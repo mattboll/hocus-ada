@@ -117,6 +117,8 @@ func (s Spec) check() error {
 		return errors.New("a run's budget is not negative")
 	case s.Connectors && (!s.Role.LoadsConnectors() || s.MCPConfig != "" && s.Role != Operator):
 		return errors.New("only the operator, a depositor, a steward or an exit loads the account's connectors, and only the operator with servers of its own")
+	case s.Role == Composer && (len(s.Tools) > 0 || len(s.Allow) > 0 || s.MCPConfig != "" || s.Connectors || len(s.AllowedDomains) > 0):
+		return errors.New("a run that writes a brief has no tool, no server and no network")
 	case s.Connectors && s.Role == Operator && s.Hook == "":
 		return errors.New("the operator loads the account's connectors only with the engine's hook")
 	}

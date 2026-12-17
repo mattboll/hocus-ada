@@ -96,6 +96,11 @@ func TestMessagesOfAThreadTogether(t *testing.T) {
 			t.Errorf("your journal lacks %q:\n%s", want, j)
 		}
 	}
+	// The engine keeps their own words, as they wrote them, without her answer nor the note about
+	// a file: what a brief is written from once the conversation read outside content (#13).
+	if rec, _ := tu.Store.Get("bike"); len(rec.Said) != 2 || rec.Said[0].Text != "Which size?" || rec.Said[1].Text != "I am 1.80 m." {
+		t.Errorf("what the person said: %+v", rec.Said)
+	}
 	// A late message says so; the next exchange resumes the session.
 	tu.Handle(context.Background(), []Msg{{Thread: "bike", Text: "And the colour?", When: now.Add(-time.Hour)}}, true)
 	c = f.Calls(t)[1]

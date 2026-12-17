@@ -165,17 +165,9 @@ func Reads(p home.Paths, c Call) (bool, error) {
 		return true, nil
 	}
 	if c.Tool == ReadTool {
-		// A web run on the person's words starts now, and its text comes back to her (#5). A brief
-		// or targets of hers start nothing: they go on a card, and the session told the outcome is
-		// marked then.
-		var q struct {
-			Brief   string   `json:"brief"`
-			Targets []string `json:"targets"`
-		}
-		if json.Unmarshal(c.Input, &q) != nil {
-			return true, nil
-		}
-		return strings.TrimSpace(q.Brief) == "" && len(q.Targets) == 0, nil
+		// A web run starts now, on the person's words or on hers, and its text comes back to her
+		// (#5, #13).
+		return true, nil
 	}
 	if rest, ok := strings.CutPrefix(c.Tool, "mcp__"); ok {
 		server, _, _ := strings.Cut(rest, "__")
@@ -282,23 +274,23 @@ func Refused(p home.Paths, c Call) string {
 				"if they want it there, they say it in a new thread, which starts clean."
 		}
 	case "mcp__assistant__start_agent":
-		// An agent gets the person's message as they wrote it, never words of hers (§ 3.6).
+		// An agent gets the person's words, never words of hers written after outside content (§ 3.6).
 		var q struct {
 			Instruction string `json:"instruction"`
 		}
 		if json.Unmarshal(c.Input, &q) != nil || strings.TrimSpace(q.Instruction) != "" {
-			return why + "an agent gets the person's message as they wrote it, nothing of yours: call start_agent with the " +
-				"project alone. If their message is not the instruction, they can give it in their own words, in a new thread."
+			return why + "an agent gets nothing of yours: call start_agent with the project alone, and the engine writes " +
+				"the instruction from the person's own messages and your notes about them. If they do not say what to do, ask them to say it."
 		}
 	case ReadTool:
-		// A web run gets the person's message as they wrote it, never words of hers (§ 3.3).
+		// A web run gets the person's words, never words of hers written after outside content (§ 3.3).
 		var q struct {
 			Brief   string   `json:"brief"`
 			Targets []string `json:"targets"`
 		}
 		if json.Unmarshal(c.Input, &q) != nil || strings.TrimSpace(q.Brief) != "" || len(q.Targets) > 0 {
-			return why + "a web run gets the person's message as they wrote it, nothing of yours: call read with the skill alone. " +
-				"If their message is not the search, they can ask for it in their own words, in a new thread."
+			return why + "a web run gets nothing of yours: call read with the skill alone, and the engine writes the brief " +
+				"from the person's own messages and your notes about them. If they do not say what to search, ask them to name it."
 		}
 	}
 	return ""

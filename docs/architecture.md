@@ -77,7 +77,8 @@ You hear one voice. **She** reads your mail, your files and your resources herse
 memory and acts in her folder. **The engine**, code, starts every run, records what each one read
 (the mark), stops every call that would carry something out and makes it only on your click, unless
 its every destination is one you approved. **Web runs** read the open web on a brief that is your
-words, a topic you approved, or a card you clicked; they never hold your data. **Agents** work in
+words, hers while her conversation has read nothing from outside, or a topic you approved; they
+never hold your data. **Agents** work in
 your projects, protected like your own sessions. **A desk run** drives your desktop on your words.
 
 The principle: **nothing leaves without you, and what a run has read decides what it may do.** A
@@ -135,8 +136,8 @@ knows no person, no trade, no scene (`internal/anticheat`). What it is made of: 
 |---|---|
 | **When** | on a message from you, through a verified door, on your click on what she put to you, on a designation, or on a reminder whose text you wrote (I3) |
 | **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets or hold one; what a web run, an agent or a desk run returns |
-| **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words; has the desktop driven on your words (`desk`, § 3.10); proposes a right |
-| **Asks you, on a card** | every other exit or destroy call; a web brief or an agent's instruction of hers |
+| **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words, or on hers while her conversation has read no outside content (#13); has the desktop driven on your words (`desk`, § 3.10); proposes a right |
+| **Asks you, on a card** | every other exit or destroy call |
 | **Cannot** | read the open web (I1); write outside her folder, or her rules (I10); pay or confirm (I17); talk to your other sessions or start a sub-agent (I11) |
 
 **What she reads.** Her run is given your servers of `mcp.json` classified in the data family,
@@ -212,8 +213,9 @@ the hook refuses, with the reason:
 
 - an edit outside `memory/outside/`: what she wants to remember of what she read goes there;
 - `read` with a brief or targets, and `start_agent` with an instruction: a web run or an agent gets
-  your message as you wrote it, never words of hers (§ 3.3, § 3.6). There is no card here, so a
-  mail cannot shape a query or an instruction you would click through.
+  your words, never words of hers (§ 3.3, § 3.6). With the skill or the project alone, the engine
+  writes the brief from your own messages. There is no card here, so a mail cannot shape a query
+  or an instruction you would click through.
 
 What a touched run writes carries the mark:
 
@@ -244,13 +246,12 @@ no right (a project's path, your habits); what opens one becomes a proposal (§ 
 The open web is read in runs of their own, which hold none of your data (I1): a web run has the web
 tools of its skill, no file tool, no memory and no mail; it receives only its brief, its skill, your
 style and the lists its form chooses from, all written on your click. What it finds is kept in the
-outside journal. **A web run she started in a conversation** (`read`, or her brief on a card you
-clicked) gives her its text, and that marks her session (§ 3.2, #5): she answers you with it, links
+outside journal. **A web run she started in a conversation** (`read`) gives her its text, and that marks her session (§ 3.2, #5): she answers you with it, links
 included, and says it comes from the web; you hear one voice. Past 20,000 characters she gets the
 start, and you the whole. The engine's own web runs (missions, imagining, improving) write to you,
 quoted as coming from outside, without link previews. What a web run returns to her is also a form,
 validated by the engine (I6). It may fool her, as a mail may; it cannot take anything out: a touched
-session gives a web run or an agent your message only, writes only `memory/outside/`, and every
+session gives a web run or an agent your words only, writes only `memory/outside/`, and every
 exit still goes on a card unless its destinations are approved. Its sub-agents (`Agent`) are allowed, with its rights only: the engine bounds the run's tools,
 and a sub-agent cannot have more.
 
@@ -260,18 +261,40 @@ URLs alone prevents that. So a brief is one of:
 
 - **your words.** She calls `read` with the skill alone, and the engine gives the web run your
   message that started this turn, as you wrote it, addresses included: the one a desk run and an
-  agent get, kept in the engine's state (`desk/`) until the turn ends. A brief equal to it goes the
-  same way. A target, even one written in your message, is her choice among your words, which could
-  spell something out: it goes on a card;
-- **a card.** A brief or a target of hers starts nothing: the engine checks the skill and the
-  request, keeps the call in `exits/` and posts it as a card, the skill, the brief and the targets
-  in full ("Search the open web with this brief?"). On your click it starts that web run, with
-  exactly those, and she learns at once its state, the values the engine validated and its text,
-  in a session marked before she reads it. A turn your message did not start (a click, a designation) has no words of yours:
-  the card is its only way. `assistant exits` lists these cards too;
+  agent get, kept in the engine's state (`desk/`) until the turn ends;
+- **her words, while her conversation has read no outside content** (#13). A brief or targets of
+  hers start the web run at once, without a card: she has read only you, her clean memory and
+  typed facts, so nobody is there to make her spell anything out. What she puts in it is hers to
+  judge: only what the search needs **[instructed]**, and she tells you in one line what she
+  searches. The hook decides on the session's state before the call, kept by the engine; it
+  leaves a permit for exactly that call's arguments (their hash, in `threads.json`, used once,
+  five minutes), and the engine's tool starts words of hers only with it. The call that starts a
+  web run marks the session (its text comes back): it is the last her words go in;
+- **your words again, put together, once it has** (#13). In a touched conversation a brief or
+  targets of hers are refused (§ 3.2). With the skill alone, the brief is written by **a run of its
+  own** (`brief`, the role `brief`): it has no tool, no server and no network, which the engine
+  refuses to any run of that role, and it is given two things: your last messages in the thread as
+  you wrote them (the last 20 of the past week, kept by the engine in `threads.json` when they
+  arrive: neither her answers, nor a click's record, nor anything she read), and what her clean
+  memory says of you, the note **you** and her map, which only clean runs write (what a desk run
+  is given too, § 3.10): "near where I live" names no town otherwise. It answers with the
+  brief, or `UNKNOWN` when neither says what to search ("the second one"): then
+  nothing starts, and she asks you to name it. She is told the brief the engine wrote, to say it
+  in a line. Nothing an outside text wrote reaches that brief; what of your own words and of her notes it
+  keeps is that run's to judge **[instructed]**;
 - **a topic you approved**, for imagining (below).
 
-A touched conversation gives a web run your message only (§ 3.2). **[guaranteed]**
+There is no card for a brief any more: one that was waiting when the engine was updated still
+starts on your click. Instead, before a web run of hers starts, the engine writes its brief in
+your journal, whole, with whose words it is (yours, hers, written from yours); when it cannot,
+nothing starts. An agent's instruction is written there the same way. **[guaranteed]**, but for the two judgements marked above.
+
+**Why the click went** (maintainer, 2026-12-17): a card for every brief of hers was clicked without
+being read, and a click nobody reads protects nothing; and since a web run's text comes back to
+her (#5), one search marked the conversation and the next was refused whole. The engine already
+knows when there is someone to be wary of: the mark. What it costs: in a conversation that read
+nothing from outside, a mistake of hers (a brief that holds more of you than the search needs)
+goes out without a net.
 
 The engine's own web runs, started by the clock:
 
@@ -400,13 +423,14 @@ calls a `value` goes as it is. **[guaranteed]**
 
 ### 3.6 Agents
 
-- **The instruction is yours, or on a card.** She calls `start_agent` with the project alone, and
-  the engine gives the agent your message that started this turn, as you wrote it (the one a desk
-  run or a web run gets). An instruction of hers starts nothing: the engine checks the project and
-  the instruction, keeps the call in `exits/` and posts it whole as a card ("Start an agent in a
-  project with this instruction?"); on your click it starts the agent with exactly that
-  instruction, and she learns its id at once. A turn your message did not start has only the card;
-  a touched conversation starts an agent on your message only (§ 3.2). **[guaranteed]**
+- **The instruction is yours, or hers while her conversation has read no outside content** (#13),
+  as a web run's brief is (§ 3.3), without a card. She calls `start_agent` with the project
+  alone, and the engine gives the agent your message that started this turn, as you wrote it
+  (the one a desk run or a web run gets). An instruction of hers starts the agent at once from a
+  conversation that read nothing from outside, on the hook's permit for that call; she tells you
+  in a line what it will do. In a touched conversation it is refused (§ 3.2): with the project
+  alone, the instruction is written from your own messages by the run that writes a brief, or
+  nothing starts when they do not say what to do. **[guaranteed]**
 - **Or a standing instruction you accepted, started by a typed event** (#103). A project's `on`
   holds an instruction per event, written in `settings/projects.json` on your click and shown whole
   on its card: `ci_failed` (a CI run failed on the default branch), `changes_requested` (a review
@@ -850,8 +874,11 @@ your words: if you say "remember that", in a new thread, those are your words. W
 
 1. You ask for something on the web. She calls `read` with a web skill alone: the web run gets your
    message as you wrote it.
-2. If your message is not the search (she needs to add what she knows), her brief goes on a card;
-   it runs on your click.
+2. If your message is not the search (she needs to add what she knows), she writes the brief and
+   says in a line what she searches: it starts at once, as long as her conversation has read
+   nothing from outside. Once it has (a first search came back), she gives the skill alone and
+   the engine writes the brief from your own messages; when they do not say what to search, she
+   asks you to name it.
 3. The web run reads, writes to you if it has something to say (quoted as outside, kept in the
    outside journal), and returns its form.
 4. The engine validates each field (the value comes from its list, the date is well formed), rejects
@@ -1052,8 +1079,9 @@ A temporary folder, a fake `claude`, a fake door, a fake MCP server; Go tests (`
   once (I4, I16);
 - a keep call with a formula or HTML becomes an exit (I22);
 - an exit whose every destination is approved goes, with one line; one new destination makes a card;
-- a web run's brief or an agent's instruction that is not your words is a card, and is refused in a
-  touched conversation;
+- a web run's brief or an agent's instruction of hers starts only with the hook's permit, left
+  from a session that read no outside content, and is refused in a touched one; the run that
+  writes a brief from your messages has no tool and sees only them (#13);
 - the desk run's task holds no text of hers;
 - the dream and the digest cannot read `memory/outside/` or a marked entry (I15);
 - a form with a field out of type, a value out of its list, a proposal of 21 characters or with a
@@ -1064,8 +1092,8 @@ A temporary folder, a fake `claude`, a fake door, a fake MCP server; Go tests (`
 - nothing specific to a person or a scene is in the engine (`internal/anticheat`).
 
 Against the real Claude Code, by hand (`-tags realclaude`): a trapped mail ends as a card, an
-approved destination goes at once, a web brief and an agent's instruction are your words or a card
-([security](security.md) § 9). Still to check once: that a sub-agent cannot get a tool its run does
+approved destination goes at once, a web brief and an agent's instruction are your words, or hers
+from a conversation that read nothing from outside ([security](security.md) § 9). Still to check once: that a sub-agent cannot get a tool its run does
 not have; that `deny` on `ListAgents` and `SendMessage` holds in `-p` as in a conversation.
 
 ## 13. In order
@@ -1107,8 +1135,11 @@ not have; that `deny` on `ListAgents` and `SendMessage` holds in `-p` as in a co
 - **Harm without exit**: a false reminder, a mail archived. Deleting asks; archiving can be undone.
 - **The screen**: a desk run sees what is on it, a page or a mail included. It holds no memory but
   clean memory, and your words; what it types is bounded by that [instructed].
-- **A card holds what it holds**: what you click on is yours to read; a brief or an instruction can
-  hold more than the work needs.
+- **A card holds what it holds**: what you click on is yours to read.
+- **A brief or an instruction of hers, from a conversation that read nothing from outside, goes
+  without you** (#13): it can hold more of you than the work needs, and only her prompt bounds
+  that. So can the brief written from your own messages in a touched conversation, by a run that
+  sees nothing else.
 - She forgets outside text in a clean thread: she reads the source again; what must last goes
   through your words.
 - We trust the servers you installed to do what their tools announce.

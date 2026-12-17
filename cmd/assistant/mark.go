@@ -16,6 +16,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/keep"
 	"github.com/mattboll/hocus-ada/internal/mark"
+	"github.com/mattboll/hocus-ada/internal/operator"
 	"github.com/mattboll/hocus-ada/internal/resources"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
@@ -29,8 +30,8 @@ import (
 // decide on is refused.
 func cmdHookMark(args []string, _, errOut io.Writer) int {
 	usage := "usage: assistant hook-mark <folder> operator <thread> <session> | assistant hook-mark <folder> clean, the call on standard input"
-	operator := len(args) == 4 && args[1] == "operator" && door.ValidThread(args[2]) && mark.ValidSession(args[3])
-	if !operator && (len(args) != 2 || args[1] != "clean") {
+	hers := len(args) == 4 && args[1] == "operator" && door.ValidThread(args[2]) && mark.ValidSession(args[3])
+	if !hers && (len(args) != 2 || args[1] != "clean") {
 		fmt.Fprintln(errOut, usage)
 		return 2
 	}
@@ -49,7 +50,7 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	if operator {
+	if hers {
 		// Outside her folder, she only reads the folders the person listed (§ 3.2).
 		given, _, _ := access.Of(p, c)
 		if why := mark.FileRefused(p, call, access.Paths(given)); why != "" {
@@ -79,7 +80,7 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "the engine could not tell whether this call reads outside content")
 		return 2
 	}
-	if !operator {
+	if !hers {
 		if reads {
 			fmt.Fprintln(errOut, "This run reads only what is clean: not memory/outside/, nor what a run that read outside content wrote, nor any server or the web.")
 			return 2
@@ -88,6 +89,7 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 	}
 	store := thread.OpenStore(p.State)
 	touched, err := store.Touched(args[2], args[3])
+	was := touched
 	if err == nil && reads && !touched {
 		err = store.Touch(args[2], args[3], time.Now())
 		touched = true
@@ -95,6 +97,21 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(errOut, "the engine could not keep the conversation's mark")
 		return 2
+	}
+	// A web run or an agent takes words of hers only from a session that had read no outside
+	// content when she wrote them: the call that starts a web run marks the session, and is the
+	// last her words go in. The engine's tool starts them only with the permit left here (#13).
+	if key := operator.PermitOf(call.Tool, call.Input); key != "" {
+		touched = was
+		if was {
+			err = store.NoPermit(args[2])
+		} else {
+			err = store.Permit(args[2], key, time.Now())
+		}
+		if err != nil {
+			fmt.Fprintln(errOut, "the engine could not keep the conversation's mark")
+			return 2
+		}
 	}
 	if touched {
 		if why := mark.Refused(p, call); why != "" {

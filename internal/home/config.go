@@ -102,7 +102,7 @@ func Defaults() Config {
 		DailyBudgetUSD:       2.0,
 		ConversationAlertUSD: 3.0,
 		Terminal:             []string{"x-terminal-emulator", "-e"},
-		Models:               map[string]string{"dream": "opus", "digest": "sonnet"},
+		Models:               map[string]string{"dream": "opus", "digest": "sonnet", "brief": "sonnet"},
 		Schedule:             map[string]string{"watch": "*-*-* 07:30", "dream": "*-*-* 03:00"},
 		Browser: Browser{
 			Command: []string{"npx", "@playwright/mcp@latest", "--browser", "chromium", "--user-data-dir", "{profile}",
