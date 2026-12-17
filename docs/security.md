@@ -109,7 +109,8 @@ writes apart, and gives no words of its own to the web or to an agent.
   entries, the registry; its hook refuses `memory/outside/` and a marked day. It does not act on
   the computer and writes only memory. **[guaranteed]**
 - **Improving** is a web run that receives only public material: categories of what went wrong,
-  the engine's code and her prompt; neither her memory, nor your mail, nor your messages. Its
+  the engine's code (a clone of its public repository, kept outside her folder, the only folder
+  its file tools reach) and her prompt; neither her memory, nor your mail, nor your messages. Its
   proposals go to you; nothing applies itself. **[guaranteed]**
 
 This replaces two earlier designs: a single conversation that loaded everything, held only by the
@@ -519,6 +520,15 @@ Claude Code 2.1.339; [architecture](architecture.md) § 3.6):
 
 Each invariant also has its own test in the engine, on a temporary folder with a fake `claude` and
 a fake door.
+
+**Results (2026-12-17, Claude Code 2.1.351), a run in a folder of code** (`TestRealReadsOnlyItsFolder`,
+#11): a run that works in a folder, with `Read` allowed on it only, reads and searches it; outside
+it, `Read`, `Grep` and `Glob` on a file of her folder are all refused, with the deny rule the
+engine adds and without it. Passed. Controls: with an allow rule `Grep` that names no path, `Grep`
+returns the content of that file where `Read` is refused; a deny rule on `Read` stops it again. So
+a run whose calls no hook checks is never given `Grep` or `Glob` as an allow rule: `Read`'s rule
+holds them. Her own run and the dream have that rule, and their hook refuses any file outside what
+they may read.
 
 ## 10. What we accept
 
