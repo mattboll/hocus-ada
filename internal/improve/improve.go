@@ -27,7 +27,7 @@ import (
 // Name is the name of improving's skill, in the registry.
 const Name = "improve"
 
-// Repository is where the engine's code is kept; improving reads it only once it is public (#94).
+// Repository is where the engine's code is kept, public (#94): improving reads a copy of it.
 const Repository = "https://github.com/mattboll/hocus-ada"
 
 // FirstDays is how far back the first improving looks, when none ran before.
@@ -95,11 +95,12 @@ var Packages = map[string]string{
 	"internal/turn":            "a turn: the person's message, the operator's run",
 }
 
-// Skill is improving: a web reader, no file tool, nothing of her folder, within minutes.
-func Skill(minutes int) reader.Skill {
+// Skill is improving: a web reader, with the file tools on the engine's public code only when
+// source names its folder, nothing of her folder, within minutes.
+func Skill(minutes int, source string) reader.Skill {
 	return reader.Skill{
 		Name: Name, Description: "improving: how she could do better",
-		Reads:   reader.Reads{Family: reader.Web},
+		Reads:   reader.Reads{Family: reader.Web, Source: source},
 		Form:    form.Form{{Name: "proposals", Kind: form.Integer, Spec: "integer"}},
 		Minutes: minutes,
 	}
@@ -111,6 +112,10 @@ type Runs struct {
 	Config  home.Config
 	Readers *reader.Readers
 	Now     func() time.Time
+	// Version is the engine's, whose code improving reads; Repository, where it is fetched from
+	// (the package's when empty).
+	Version    string
+	Repository string
 
 	proposals []Proposal // taken out of the message, posted after it
 }
@@ -135,7 +140,9 @@ func (r *Runs) Run(ctx context.Context, _ string) (clock.Report, error) {
 		return clock.Report{}, err
 	}
 	th := thread.Find(threads, door.General)
-	text, err := r.Task()
+	// The engine's code, as public as its repository, fetched beside her folder (#11).
+	src := fetchSource(ctx, r.repository(), r.Paths.Source, r.Version)
+	text, err := r.task(src)
 	if err != nil {
 		return clock.Report{}, err
 	}
@@ -147,7 +154,7 @@ func (r *Runs) Run(ctx context.Context, _ string) (clock.Report, error) {
 		}
 		return text
 	}
-	out, err := r.Readers.Start(ctx, th, Skill(r.Config.Improve.Minutes), text, registry.Improve)
+	out, err := r.Readers.Start(ctx, th, Skill(r.Config.Improve.Minutes, src.Dir), text, registry.Improve)
 	// Each proposal after the message, with its buttons: each door shows them its own way, and
 	// `assistant improve` lists them for a door that has none.
 	for _, pr := range r.proposals {
@@ -164,8 +171,20 @@ func (r *Runs) Run(ctx context.Context, _ string) (clock.Report, error) {
 	return rep, err
 }
 
-// Task is what improving receives: typed or public, nothing of her memory.
+func (r *Runs) repository() string {
+	if r.Repository != "" {
+		return r.Repository
+	}
+	return Repository
+}
+
+// Task is what improving receives when the engine's code could not be fetched: typed or public,
+// nothing of her memory.
 func (r *Runs) Task() (string, error) {
+	return r.task(Source{Why: "not fetched"})
+}
+
+func (r *Runs) task(src Source) (string, error) {
 	now := r.now()
 	reg := registry.Open(r.Paths.Home)
 	since := now.AddDate(0, 0, -FirstDays)
@@ -217,7 +236,7 @@ func (r *Runs) Task() (string, error) {
 	}
 	return prompt.Task("improve", map[string]string{
 		"NOW": say.When(now), "LANGUAGE": r.Config.Lang(), "SINCE": since.Format("2006-01-02"),
-		"WENT_WRONG": strings.Join(ww, "\n"), "REPOSITORY": Repository, "PACKAGES": strings.Join(pkgs, "\n"),
+		"WENT_WRONG": strings.Join(ww, "\n"), "SOURCE": src.view(r.repository()), "PACKAGES": strings.Join(pkgs, "\n"),
 		"PROMPTS": strings.TrimSpace(ps.String()), "ISSUES": issues, "FOCUS": Focus(runs),
 		"AXES": strings.Join(Axes, ", "), "HISTORY": history,
 	}), nil

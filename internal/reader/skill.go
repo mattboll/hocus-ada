@@ -42,6 +42,10 @@ type Reads struct {
 	// reader is given. That she reads only them is instructed: a server's tool is not bounded to
 	// an argument.
 	Resources []Resource
+	// Source is a folder of public code a web run also reads, with the file tools, as the folder
+	// it works in: the engine's, for improving. Set by the engine only, never by a skill's text;
+	// her folder and the engine's state are denied to that run.
+	Source string
 }
 
 // Resource is a resource a skill names, on one of its servers.

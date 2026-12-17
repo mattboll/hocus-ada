@@ -24,6 +24,7 @@ type Paths struct {
 	Outside     string // the outside journal, its own git repository
 	Transcripts string // the Claude Code configuration folder of reader runs
 	Agents      string // the git and gh configuration of agent runs: no secret, which agents read
+	Source      string // the engine's public code, fetched for improving: nothing of the person's
 	State       string // the engine's state: costs, the files of a running run
 	Browser     string // her browser's profile
 	DoorConfig  string // the doors' tokens
@@ -102,6 +103,7 @@ func For(dir, id string) (Paths, error) {
 		Outside:     filepath.Join(data, "assistant", "outside", id),
 		Transcripts: filepath.Join(data, "assistant", "transcripts", id),
 		Agents:      filepath.Join(data, "assistant", "agents", id),
+		Source:      filepath.Join(data, "assistant", "source", id),
 		State:       filepath.Join(state, "assistant", id),
 		Browser:     filepath.Join(data, "assistant", "browser"),
 		DoorConfig:  filepath.Join(conf, "assistant"),

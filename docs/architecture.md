@@ -508,9 +508,15 @@ How it is built:
 - **What it receives**, in its task, all of it typed or public: the categories of what went wrong
   since the last time, summed from the dream's entries in the registry (names and counts only);
   her prompts as the engine embeds them (her persona and each role's part); the list of the
-  engine's packages, and the address of its public repository, which it reads on the web like
-  anything else. It has a web run's tools, the open web, and no file tool: it reads nothing of
-  her folder.
+  engine's packages, and the engine's code itself. The engine fetches that code before the run
+  (#11): a shallow `git clone` of its public repository at the installed version's tag (the
+  default branch for a build that is not a release), kept in the engine's data for her folder
+  (`~/.local/share/assistant/source/<id>`) and fetched again when the version changes. The run
+  works in that folder, with a web run's tools and `Read`, `Grep` and `Glob`, allowed on that
+  folder only; her folder and the engine's state are denied to it, so it reads nothing of hers.
+  **[guaranteed]** (`TestRealReadsOnlyItsFolder`: `Read`'s rule holds `Grep` and `Glob` too, where
+  an allow rule naming them would open every folder to them.) When the code cannot be fetched, the
+  task says so and the run has the web only.
 - **Where it looks**, as its task numbers it: helping (how she assists), security, dreams and
   memory, web runs and missions, models and cost, the engine, and improving itself (its own task).
   Each run gives most of its attention to one axis, in turn, and to those the categories point to;

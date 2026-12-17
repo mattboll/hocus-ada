@@ -121,7 +121,7 @@ func backgroundRuns(p home.Paths, c home.Config) map[string]clock.RunFunc {
 		clock.Watch:   func(ctx context.Context, _ string) (clock.Report, error) { return m.Watch(ctx) },
 		clock.Imagine: func(ctx context.Context, _ string) (clock.Report, error) { return m.Imagine(ctx) },
 		clock.Mission: m.Mission,
-		clock.Improve: improve.New(p, c).Run,
+		clock.Improve: improving(p, c).Run,
 		clock.Events: func(ctx context.Context, name string) (clock.Report, error) {
 			post := func(cmd door.Command) { door.OpenOutbox(p.State).Put(cmd) }
 			w := &event.Watch{Paths: p, Config: c, Post: post, Start: func(name, instruction string) (string, error) {
@@ -232,4 +232,11 @@ func execStart(unit string) string {
 		}
 	}
 	return ""
+}
+
+// improving reads the code of the engine that runs it.
+func improving(p home.Paths, c home.Config) *improve.Runs {
+	r := improve.New(p, c)
+	r.Version = version
+	return r
 }

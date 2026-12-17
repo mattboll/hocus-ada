@@ -11,8 +11,7 @@ Counted by your dream, by category (0 when it did not happen):
 
 # The engine
 
-Its code is at {REPOSITORY}; when you cannot read it there, say so, and rest on its packages, your
-prompts and what you can read. Its packages:
+{SOURCE} Its packages:
 
 {PACKAGES}
 
@@ -63,8 +62,9 @@ something new changes the case for a refused one, propose it once more and say w
 
 # What you do
 
-Read what helps: the engine's code where it matters, recent model and Claude Code releases,
-research and serious writing on the axes above. A few searches and pages, no more than fifteen.
+Read what helps: the engine's code where it matters, in its folder; on the web, recent model and
+Claude Code releases, research and serious writing on the axes above: a few searches and pages, no
+more than fifteen.
 Then propose. Keep only what is worth their time, each with its axis, what it would improve, the
 file or setting it changes, and its source (a link). No proposal is better than a weak one.
 

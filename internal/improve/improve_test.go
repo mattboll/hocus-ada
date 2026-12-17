@@ -46,6 +46,7 @@ func setup(t *testing.T, s fakeclaude.Script) (*Runs, *fakeclaude.Fake, *posts) 
 	ps := &posts{}
 	im := New(r.Paths, c)
 	im.Readers.Post = ps.post
+	im.Repository = filepath.Join(t.TempDir(), "no-repository") // no network in tests
 	return im, f, ps
 }
 
@@ -86,7 +87,7 @@ func TestImproving(t *testing.T) {
 		t.Fatalf("%+v %v", rep, err)
 	}
 	c := f.Calls(t)[0]
-	for _, want := range []string{"most of your attention to **helping**", "Improving itself", "needless approval: 4", "site refused: 1", "budget reached: 0", Repository, "`internal/run`", "## core.md", "# You are a reader"} {
+	for _, want := range []string{"most of your attention to **helping**", "Improving itself", "needless approval: 4", "site refused: 1", "budget reached: 0", im.Repository, "could not be fetched this time", "`internal/run`", "## core.md", "# You are a reader"} {
 		if !strings.Contains(c.Stdin, want) {
 			t.Errorf("the task lacks %q", want)
 		}
@@ -128,8 +129,8 @@ func TestImproving(t *testing.T) {
 }
 
 func TestImprovingIsBoundedByItsMinutes(t *testing.T) {
-	spec, err := reader.Spec(Skill(7))
-	if err != nil || spec.Timeout != 7*time.Minute || spec.Role != run.WebReader {
+	spec, err := reader.Spec(Skill(7, ""))
+	if err != nil || spec.Timeout != 7*time.Minute || spec.Role != run.WebReader || len(spec.Tools) != 2 || spec.Dir != "" {
 		t.Errorf("%+v %v", spec, err)
 	}
 }

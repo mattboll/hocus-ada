@@ -156,6 +156,16 @@ func Spec(sk Skill) (run.Spec, error) {
 			s.Allow = append(s.Allow, "WebFetch(domain:"+d+")")
 		}
 		s.AllowedDomains = sk.Reads.Domains
+		if src := sk.Reads.Source; src != "" {
+			if !filepath.IsAbs(src) || filepath.Clean(src) != src {
+				return s, fmt.Errorf("skill %s: its source folder is absolute and clean", sk.Name)
+			}
+			s.Tools = append(s.Tools, "Read", "Grep", "Glob")
+			// Read alone: its rule also holds Grep and Glob to that folder, where an allow rule
+			// for them would open every folder to them (TestRealReadsOnlyItsFolder).
+			s.Allow = append(s.Allow, "Read(/"+src+"/**)")
+			s.Dir = src
+		}
 	default:
 		return s, fmt.Errorf("skill %s reads nothing", sk.Name)
 	}
@@ -201,6 +211,11 @@ func (r *Readers) start(ctx context.Context, th thread.Thread, sk Skill, prompt 
 	spec, err := Spec(sk)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if sk.Reads.Source != "" {
+		// A run that has the web reads public code only: nothing of her folder, nor of the engine's
+		// state (I1).
+		spec.Deny = append(spec.Deny, "Read(/"+r.Paths.Home+"/**)", "Read(/"+r.Paths.State+"/**)")
 	}
 	spec.Prompt = prompt
 	spec.Session = run.Session{Mode: run.NewSession, ID: thread.NewID()}
