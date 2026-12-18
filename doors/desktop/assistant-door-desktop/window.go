@@ -314,8 +314,11 @@ func (u *ui) apply(v desk.ToWindow) {
 		}
 		if it.Thread == u.current && !u.validating {
 			// A new message: the view stays where it is, or follows the bottom; it is no longer
-			// pulled back to where the thread was opened.
-			u.target = ""
+			// pulled back to where the thread was opened. A target that left the view at the bottom
+			// (the first unread message was the last one) hands the scroll to the bottom.
+			if u.target != "" {
+				u.target, u.follow = "", u.atBottom()
+			}
 			u.renderMain(false)
 			u.seen()
 		} else if u.validating && len(it.Buttons) > 0 {
