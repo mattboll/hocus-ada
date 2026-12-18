@@ -246,8 +246,8 @@ func TestTheComposerShowsItsCursor(t *testing.T) {
 }
 
 // A thread opened at its first unread message holds there only until the person scrolls or a
-// message arrives: a new message never pulls the view back up, and one the person sends goes to
-// the bottom.
+// message arrives: a new message never pulls the view back up, follows the bottom when the view
+// was there, and one the person sends goes to the bottom.
 func TestTheScrollIsThePersons(t *testing.T) {
 	a := test.NewApp()
 	defer test.NewApp()
@@ -285,15 +285,29 @@ func TestTheScrollIsThePersons(t *testing.T) {
 		}
 	}
 	// Opened again at an unread message, a message arriving drops the target without moving.
-	u.read["general"] = "n0"
+	u.read["general"] = "m29"
 	u.open("general")
-	if u.target != "n1" {
-		t.Fatalf("opened at %q", u.target)
+	if u.target != "m30" || u.atBottom() {
+		t.Fatalf("opened at %q, at the bottom: %v", u.target, u.atBottom())
 	}
 	held := u.scroll.Offset.Y
 	u.apply(desk.ToWindow{Type: desk.Added, Item: &desk.Item{ID: "n9", Thread: "general", From: desk.Her, Text: "Again", When: time.Now()}})
 	if u.target != "" || u.scroll.Offset.Y != held {
 		t.Errorf("a message arriving: target %q, offset %v (was %v)", u.target, u.scroll.Offset.Y, held)
+	}
+	// Opened at an unread message that is the last one, the view is at the bottom: it follows
+	// the messages that arrive.
+	u.read["general"] = "n2"
+	u.open("general")
+	if u.target != "n9" || !u.atBottom() {
+		t.Fatalf("opened at %q, at the bottom: %v", u.target, u.atBottom())
+	}
+	for i := range 3 {
+		u.apply(desk.ToWindow{Type: desk.Added, Item: &desk.Item{ID: fmt.Sprintf("p%d", i), Thread: "general", From: desk.Her,
+			Text: "Still more\nand more", When: time.Now()}})
+		if !u.atBottom() {
+			t.Fatalf("a new message left the view above the bottom: offset %v of %v", u.scroll.Offset.Y, u.scroll.Content.Size().Height-u.scroll.Size().Height)
+		}
 	}
 	// What the person sends goes to the bottom.
 	u.composer.entry.SetText("Thanks")
