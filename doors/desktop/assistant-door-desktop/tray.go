@@ -184,7 +184,7 @@ func (u *ui) keys() []key {
 		{&fdesktop.CustomShortcut{KeyName: fyne.KeyK, Modifier: ctrl}, u.jump},
 		{&fdesktop.CustomShortcut{KeyName: fyne.KeyN, Modifier: ctrl}, u.newThread},
 		{&fdesktop.CustomShortcut{KeyName: fyne.KeyW, Modifier: ctrl}, u.hide},
-		{&fdesktop.CustomShortcut{KeyName: fyne.KeyV, Modifier: ctrl | fyne.KeyModifierShift}, u.openValidate},
+		{&fdesktop.CustomShortcut{KeyName: fyne.KeyD, Modifier: ctrl | fyne.KeyModifierShift}, u.openValidate},
 		{&fdesktop.CustomShortcut{KeyName: fyne.KeyUp, Modifier: alt}, func() { u.step(-1) }},
 		{&fdesktop.CustomShortcut{KeyName: fyne.KeyDown, Modifier: alt}, func() { u.step(1) }},
 	}

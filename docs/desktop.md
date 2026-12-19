@@ -130,7 +130,8 @@ decisions taken today, one line each.
 | Ctrl+K | go to a thread by typing its name |
 | Ctrl+N | a new thread |
 | Alt+↑ / Alt+↓ | the thread above / below |
-| Ctrl+Shift+V | To validate |
+| Ctrl+Shift+D | To validate |
+| Ctrl+Shift+V | paste without style, as Ctrl+V: the composer takes text only |
 | ↑ in an empty composer | focus the last message; then R replies, 1–4 click its buttons |
 | Esc | cancel the reply, close a sheet |
 | Ctrl+W | put the window in the tray |
