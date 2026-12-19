@@ -66,6 +66,11 @@ func (c *composer) TypedShortcut(s fyne.Shortcut) {
 	if c.shortcut != nil && c.shortcut(s) {
 		return
 	}
+	// Ctrl+Shift+V pastes without style, as elsewhere on the desktop: the field takes text only,
+	// so it pastes as Ctrl+V does.
+	if k, ok := s.(*fdesktop.CustomShortcut); ok && k.KeyName == fyne.KeyV && k.Modifier == fyne.KeyModifierControl|fyne.KeyModifierShift {
+		s = &fyne.ShortcutPaste{Clipboard: fyne.CurrentApp().Clipboard()}
+	}
 	c.Entry.TypedShortcut(s)
 }
 

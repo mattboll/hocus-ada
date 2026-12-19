@@ -13,6 +13,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	fdesktop "fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
 	desk "github.com/mattboll/hocus-ada/doors/desktop"
@@ -315,6 +316,28 @@ func TestTheScrollIsThePersons(t *testing.T) {
 	u.settle()
 	if !u.atBottom() {
 		t.Errorf("after sending: offset %v of %v", u.scroll.Offset.Y, u.scroll.Content.Size().Height-u.scroll.Size().Height)
+	}
+}
+
+// Ctrl+Shift+V pastes without style in the composer, as elsewhere on the desktop; To validate is
+// Ctrl+Shift+D.
+func TestPasteWithoutStyleAndToValidate(t *testing.T) {
+	a := test.NewApp()
+	defer test.NewApp()
+	a.Settings().SetTheme(cur)
+	u := newUI(a)
+	u.w.Resize(fyne.NewSize(1040, 700))
+	u.connected, u.ever = true, true
+	u.apply(sample(t))
+	a.Clipboard().SetContent("pasted text")
+	cs := fyne.KeyModifierControl | fyne.KeyModifierShift
+	u.composer.entry.TypedShortcut(&fdesktop.CustomShortcut{KeyName: fyne.KeyV, Modifier: cs})
+	if u.validating || u.composer.entry.Text != "pasted text" {
+		t.Errorf("Ctrl+Shift+V: validating %v, composer %q", u.validating, u.composer.entry.Text)
+	}
+	u.composer.entry.TypedShortcut(&fdesktop.CustomShortcut{KeyName: fyne.KeyD, Modifier: cs})
+	if !u.validating {
+		t.Errorf("Ctrl+Shift+D did not open To validate")
 	}
 }
 
