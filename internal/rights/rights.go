@@ -740,7 +740,32 @@ func (r *Rights) Decide(id, choice string) (bool, error) {
 		msg := say.Say(lang, "proposal_outdated_post", r.headline(p))
 		r.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: p.Thread, Headline: msg, Text: msg})
 	}
+	if state == Accepted && p.Kind == Server {
+		errs = append(errs, r.toolsOf(p.Name, p.Thread))
+	}
 	return true, errors.Join(errs...)
+}
+
+// toolsOf classifies a server just added from its hints (#20), or proposes its classification on
+// a card when its hints do not let the engine do it alone; a server that does not answer is said.
+func (r *Rights) toolsOf(name, th string) error {
+	t := thread.Thread{Name: th}
+	done, err := r.Classify(t, name)
+	if err != nil {
+		msg := say.Say(r.Config.Lang(), "server_silent", name, oneLine(err.Error()))
+		r.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: th, Headline: msg, Text: msg})
+		return nil
+	}
+	if done {
+		return nil
+	}
+	if c, err := tools.Load(r.Paths.Home); err == nil {
+		if _, had := c[name]; had {
+			return nil
+		}
+	}
+	_, err = r.Propose(t, Proposal{Kind: Tools, Name: name, From: FromEngine})
+	return err
 }
 
 // apply writes the proposal when the person said yes and the file is as it was shown.

@@ -101,6 +101,9 @@ from working:
   in `mcp.json`, classes and rules, the desktop, commands and write access. **[guaranteed]**
 - **She never asks the person to run a command, edit a file or paste a setting** that a proposal
   can make. **[instructed]**
+- **Built (#20)**: a server's classes are drawn from its hints and applied without a card when its
+  read tools say they reach nothing beyond it (architecture § 8). No table of known servers was
+  needed: the servers met so far say what their tools do.
 - **Built (#19)**: a server of `mcp.json` (`kind: server`) and the desktop (`kind: desktop`) are
   proposals. Write access and commands come as proposals with their tickets (#23, #24).
 - **A new server classes itself.** When a server is added, the engine applies the classes its

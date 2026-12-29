@@ -103,7 +103,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I7 | A form's proposal (at most 20 letters or digits) goes to you only. | [guaranteed] |
 | I8 | A touched run writes only in `memory/outside/` of her memory, nothing outside her folder (autonomy: the folders given for writing too, with undo, #23), and gives no words of hers to an agent or to the web; it drives the desktop only through a clean desk run, on your words. | [guaranteed] |
 | I9 | An answer under an agent's message goes back to that agent; everything else goes to her. | [guaranteed] |
-| I10 | No run writes her rules: configuration, `.claude/`, MCP servers, connectors, skills, lists, resource settings, tool classification, approved destinations. The engine writes them, on your click. No run writes the journals or the registry either: the engine does, the registry only from validated forms. | [guaranteed] |
+| I10 | No run writes her rules: configuration, `.claude/`, MCP servers, connectors, skills, lists, resource settings, tool classification, approved destinations. The engine writes them, on your click; a server's classes, from its hints, without one when they cannot put the open web in her run (§ 8, #20). No run writes the journals or the registry either: the engine does, the registry only from validated forms. | [guaranteed] |
 | I11 | `ListAgents` and `SendMessage` are denied everywhere; `Agent` exists only for web runs. | [guaranteed] |
 | I12 | A server tool you have not classified is denied (autonomy: a tool the engine could not class from its hints or its defaults, #20). | [guaranteed] |
 | I13 | A resource that other people can edit is read as outside content: reading it marks her. A resource is read as you only when you set it so, on your click, saying only you edit it (§ 9): the engine cannot see a connector's sharing. | [guaranteed] / [attested] for `read: you` |
@@ -994,18 +994,26 @@ A skill of your data is refused (§ 3.3): she reads your data herself.
 The engine does not trust a server's description, and does not guess from names. It compares:
 
 1. it asks the server for the real list of its tools (`tools/list`);
-2. it shows it to you, tool by tool, with a proposal in one of five classes drawn from the server's
-   hints: `read` when it says the tool only reads (`readOnlyHint`), `destroy` when it says it
-   destroys (`destructiveHint`), `exit` otherwise, the strictest that acts; `keep` and `commit` are
-   yours to say;
+2. it proposes one of five classes for each tool, drawn from the server's hints: `read` when it
+   says the tool only reads (`readOnlyHint`), `destroy` when it says it destroys
+   (`destructiveHint`), `keep` when it says the tool changes without destroying and reaches nothing
+   beyond what it serves (`readOnlyHint`, `destructiveHint` and `openWorldHint` all false), with a
+   rule on every argument (`text` for those its schema says hold text, `value` for the others),
+   `exit` otherwise, the strictest that acts; `commit` is yours to say (#20);
 3. you accept or correct; the engine records the classes, and the rules (§ 3.5), in
    `settings/tools.json`;
 4. at each start, a tool that is not there is denied until you classify it (I12).
 
-Autonomy (#20): a new server's classes are applied from its hints without a card, and you are told
-in one line how to correct them; a tool that only changes your own accounts is keep, with a rule
-drawn from its input schema; the engine ships the classes of the servers it knows. A tool without
-hints stays an exit, and its first card offers "always".
+**Without a card** (#20): when a server is added on your click, and when the doors' service starts
+for each server of `mcp.json` not classified yet, the engine applies that proposal itself and tells
+you in one line, if every tool it classes read says it reaches nothing beyond what it serves
+(`openWorldHint` false): family data can then put no open web in her run (I1). Otherwise the
+proposal is a card, and the family is yours to say. A server classified exactly as the engine
+proposed it before keep was drawn from the hints, accepted as it was, is classified again the same
+way; one you corrected is yours and never touched. You correct a class by telling her: she proposes
+the correction. **[guaranteed]** for when the engine classifies alone; what a tool does is what its
+server says, as before. A tool without hints stays an exit; offering "always" on its first card,
+which would class it keep, is still to come.
 
 | Class | What it is | Examples | Your click |
 |---|---|---|---|
