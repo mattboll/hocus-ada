@@ -4,7 +4,8 @@ How she is built: the roles, what each one reads and does, the data, the flows, 
 guarantees. Each piece of work is cut from it into a ticket (a GitHub issue); a sprint is done when
 its tickets are merged.
 
-Status: **accepted** (one voice, #80), built.
+Status: **accepted** (one voice, #80), built. **Autonomy** ([autonomy](autonomy.md), #19 to #25)
+is accepted and being built: where it changes a rule below, the rule says so, with its ticket.
 
 The examples (sorting documents, buying something and booking someone to install it, a document
 received by mail) are **illustrations**, never content of the engine. Each rule says how it is
@@ -100,11 +101,11 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I5 | Merged into I1 (a run reads one family: your data, or the open web). | |
 | I6 | Every value a web run returns is validated against its form; no free field. | [guaranteed] |
 | I7 | A form's proposal (at most 20 letters or digits) goes to you only. | [guaranteed] |
-| I8 | A touched run writes only in `memory/outside/` of her memory, nothing outside her folder, and gives no words of hers to an agent or to the web; it drives the desktop only through a clean desk run, on your words. | [guaranteed] |
+| I8 | A touched run writes only in `memory/outside/` of her memory, nothing outside her folder (autonomy: the folders given for writing too, with undo, #23), and gives no words of hers to an agent or to the web; it drives the desktop only through a clean desk run, on your words. | [guaranteed] |
 | I9 | An answer under an agent's message goes back to that agent; everything else goes to her. | [guaranteed] |
 | I10 | No run writes her rules: configuration, `.claude/`, MCP servers, connectors, skills, lists, resource settings, tool classification, approved destinations. The engine writes them, on your click. No run writes the journals or the registry either: the engine does, the registry only from validated forms. | [guaranteed] |
 | I11 | `ListAgents` and `SendMessage` are denied everywhere; `Agent` exists only for web runs. | [guaranteed] |
-| I12 | A server tool you have not classified is denied. | [guaranteed] |
+| I12 | A server tool you have not classified is denied (autonomy: a tool the engine could not class from its hints or its defaults, #20). | [guaranteed] |
 | I13 | A resource that other people can edit is read as outside content: reading it marks her. A resource is read as you only when you set it so, on your click, saying only you edit it (§ 9): the engine cannot see a connector's sharing. | [guaranteed] / [attested] for `read: you` |
 | I14 | Outside text is kept only where touched runs read it (`memory/outside/`, marked entries); no clean run loads it. The outside journal is out of every run's reach, reading included, with its own git repository. The Claude Code transcripts of web runs are kept 30 days in a separate configuration directory, out of every run's reach too, then deleted. | [guaranteed] |
 | I15 | The dream and the digest read only the clean part: her clean memory, your journal's unmarked entries, the registry. The two memories are never mixed. | [guaranteed] |
@@ -115,6 +116,9 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I20 | Your journal keeps everything said between you and her, word for word, without relying on the model. | [guaranteed] |
 | I21 | No run can modify the engine. | [guaranteed] |
 | I22 | A keep call is checked argument by argument; a call its rule does not cover is an exit. | [guaranteed] |
+| I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, writing only her folder and the folders given for writing. | [guaranteed], to build |
+| I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text. | [guaranteed], to build |
+| I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed], to build |
 
 And three instructions only a prompt holds: she **asks instead of guessing** when your answer refers
 to something she has not seen; she **tells you what she read** when it shaped her answer; a web run
@@ -138,7 +142,7 @@ knows no person, no trade, no scene (`internal/anticheat`). What it is made of: 
 | **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets or hold one; what a web run, an agent or a desk run returns |
 | **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words, or on hers while her conversation has read no outside content (#13); has the desktop driven on your words (`desk`, § 3.10); proposes a right |
 | **Asks you, on a card** | every other exit or destroy call |
-| **Cannot** | read the open web (I1); write outside her folder, or her rules (I10); pay or confirm (I17); talk to your other sessions or start a sub-agent (I11) |
+| **Cannot** | read the open web (I1); write outside her folder (autonomy: but the folders given for writing, #23), or her rules (I10); pay or confirm (I17); talk to your other sessions or start a sub-agent (I11) |
 
 **What she reads.** Her run is given your servers of `mcp.json` classified in the data family,
 beside the engine's own. A server not classified, of the web family, or named as one of the
@@ -152,7 +156,8 @@ and every tool of a server that is not hers, are refused by name. Everything els
 a tool not classified or new, is decided by the hook (§ 3.5), which refuses outright a server of the
 web family (I1). **[guaranteed]**
 
-Her built-in tools are `Read`, `Grep`, `Glob`, `Edit` and `Write`: no shell, no web. Your files:
+Her built-in tools are `Read`, `Grep`, `Glob`, `Edit` and `Write`: no shell (autonomy: a sandboxed
+shell, network closed, #21), no web. Your files:
 the folders you gave her, which she may read, search and list, never write. They are in
 `settings/access.json` (`{"folders": {"~/work": {}, …}}`), written by the engine on your click,
 like any right: she proposes a folder (`kind: access`) when you ask her to read something in it,
@@ -713,6 +718,10 @@ What follows is the deposit through a server's or a connector's tool, kept for a
 
 ### 3.10 Driving the desktop
 
+Autonomy replaces the desk run (#25): her run calls the desktop's allowed tools itself, on any
+message of yours, and every application that can send or pay is marked, so that each action in it
+waits for you. Until then:
+
 A run of its own, started on your words as you wrote them, with clean memory only, never the
 thread's session. From a clean thread or a touched one, she hands it over without asking: the tool
 takes no text of hers, the engine gives the run your message.
@@ -984,6 +993,11 @@ The engine does not trust a server's description, and does not guess from names.
    `settings/tools.json`;
 4. at each start, a tool that is not there is denied until you classify it (I12).
 
+Autonomy (#20): a new server's classes are applied from its hints without a card, and you are told
+in one line how to correct them; a tool that only changes your own accounts is keep, with a rule
+drawn from its input schema; the engine ships the classes of the servers it knows. A tool without
+hints stays an exit, and its first card offers "always".
+
 | Class | What it is | Examples | Your click |
 |---|---|---|---|
 | **read** | reads, and its arguments reach only your own accounts or computer | search your mailbox, read a file, read a sheet | no |
@@ -1113,6 +1127,7 @@ not have; that `deny` on `ListAgents` and `SendMessage` holds in `-p` as in a co
 | 10 | Using a resource read as you |
 | 11 | **One voice** (#80), in steps: (1) five classes; (2) the mark; (3) exits on a card; (4) keep rules; (5) she reads: her servers and files (5a), readers of your data go (5b), sending and uses fold into exits (5c); (6) web briefs; (7) the desk run; (8) approved destinations; (9) agents' instructions; (10) these docs |
 | 12 | Standing instructions started by a typed event on a project's forge (#103) |
+| 13 | **Autonomy** ([autonomy](autonomy.md)): (1) missing rights as cards (#19); (2) default classes (#20); (3) a sandboxed shell (#21); (4) undo (#22); (5) folders given for writing (#23); (6) your named commands (#24); (7) her own desktop calls (#25) |
 
 ## 14. Open questions
 

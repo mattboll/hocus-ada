@@ -183,7 +183,7 @@ applications.
 - `doors/desktop/`: the desktop app's door; its window (Fyne) is a module of its own,
   `doors/desktop/assistant-door-desktop/`.
 - `docs/`: the design. [Architecture](docs/architecture.md), [security](docs/security.md),
-  [memory](docs/memory.md), [talking to her](docs/conversations.md), [the desktop app](docs/desktop.md).
+  [memory](docs/memory.md), [talking to her](docs/conversations.md), [the desktop app](docs/desktop.md), [autonomy](docs/autonomy.md).
 - `packaging/`: the Debian package (`deb.sh`, `nfpm.yaml`, the window's desktop entry).
 - `internal/anticheat`: what the engine may not hold. Its words are kept outside the repository,
   which would publish them: a file named by `HOCUS_ADA_FORBIDDEN_WORDS`, a secret in CI.

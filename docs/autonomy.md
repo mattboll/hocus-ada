@@ -1,10 +1,10 @@
 # Autonomy
 
-A proposal: she does the work, the person does not set her up step by step. It changes
-[architecture](architecture.md) and [security](security.md) where § 6 says; once accepted, they are
-rewritten from it and the work is cut into tickets (§ 8).
+She does the work, the person does not set her up step by step. It changes
+[architecture](architecture.md) and [security](security.md) where § 6 says: each rule it changes there
+says so, with its ticket (§ 8).
 
-Status: **proposed**.
+Status: **accepted**, being built (#19 to #25).
 
 The markers are those of the architecture: **[guaranteed]**, **[instructed]**, **[hoped]**,
 **[attested]**.
@@ -149,18 +149,18 @@ I11, I21.
 - **A named command does what its author wrote.** It runs with the person's rights; it is theirs.
 - **A server that lies in its hints** is classed by its lies, as it is now (architecture § 8).
 
-## 8. Once accepted
+## 8. Tickets
 
-Tickets, in this order:
+In this order:
 
-1. Missing rights as cards: servers, classes and rules, the desktop, write access (§ 4); the
+1. #19 Missing rights as cards: servers, classes and rules, the desktop, write access (§ 4); the
    prompt line that she never hands the person a command or a file to edit.
-2. Default classes from hints and for known servers (§ 3, § 4).
-3. The sandboxed shell, network closed (§ 3).
-4. Undo for files and the journal of actions (§ 5).
-5. Folders given for writing, and I8 relaxed (§ 2), after 4.
-6. The person's commands (§ 3).
-7. Her own desktop calls, and marked applications by default (§ 3), with the desktop.
+2. #20 Default classes from hints and for known servers (§ 3, § 4).
+3. #21 The sandboxed shell, network closed (§ 3).
+4. #22 Undo for files and the journal of actions (§ 5).
+5. #23 Folders given for writing, and I8 relaxed (§ 2), after #22.
+6. #24 The person's commands (§ 3).
+7. #25 Her own desktop calls, and marked applications by default (§ 3), with the desktop.
 
 ## 9. Open questions
 
