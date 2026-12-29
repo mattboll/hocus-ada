@@ -926,10 +926,19 @@ run or an agent it needs goes on a card.
 ### 6.6 Proposing a right
 
 A skill, a list item, a resource setting, a tool's classification and rule, a sender, an approved
-destination, a project's policy, a change to her personality: she proposes, you see it through a
-door, you click, the engine writes (I10). Without an answer, nothing changes. Any change goes
-through you again. She may propose several items of a list at once; the engine proposes the first
-topics itself, once.
+destination, a project's policy, a folder to read, a server of `mcp.json`, the desktop she drives,
+a change to her personality: she proposes, you see it through a door, you click, the engine writes
+(I10). Without an answer, nothing changes. Any change goes through you again. She may propose
+several items of a list at once; the engine proposes the first topics itself, once.
+
+**What she lacks, she proposes** (#19): she never asks you to run a command, edit a file or paste
+a setting that a proposal can make. **[instructed]** A server (`kind: server`) is a program the
+engine starts with your rights: its name, its command and its arguments, no environment (a token
+never goes through her), never a shell or an interpreter given code in its arguments, and a program
+that is on the computer; the card shows the exact command line. **[guaranteed]** The desktop
+(`kind: desktop`) is `config.json`'s `desktop` section: a server of `mcp.json`, and its tools a desk
+run may use or is refused, each checked on the server; every other setting of `config.json` is kept.
+**[guaranteed]**
 
 **A proposal is in your words, and exact** (#72). The engine writes it from the parsed change, in
 your language: every element of what it sets, each marked when it differs from what the file held

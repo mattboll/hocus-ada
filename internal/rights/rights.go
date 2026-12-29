@@ -51,6 +51,8 @@ const (
 	Project     Kind = "project"     // settings/projects.json, one project and its policy
 	Destination Kind = "destination" // settings/destinations.json, one approved destination
 	Access      Kind = "access"      // settings/access.json, one folder she reads (#108)
+	Server      Kind = "server"      // mcp.json, one server (#19)
+	Desktop     Kind = "desktop"     // config.json, the desktop section (#19)
 )
 
 // State is where a proposal stands, as the operator learns it: closed, nothing free.
@@ -151,6 +153,10 @@ func (r *Rights) File(p Proposal) string {
 		return filepath.Join(r.Paths.Home, destination.File)
 	case Access:
 		return filepath.Join(r.Paths.Home, access.File)
+	case Server:
+		return filepath.Join(r.Paths.Home, mcpFile)
+	case Desktop:
+		return filepath.Join(r.Paths.Home, configFile)
 	case Skill:
 		return reader.SkillPath(r.Paths.Home, p.Name)
 	case List:
@@ -284,7 +290,7 @@ func (r *Rights) check(p *Proposal) error {
 			return err
 		}
 		if _, ok := c[res.Server]; !ok {
-			return fmt.Errorf("the server %s is not classified yet: its tools first (assistant tools propose %s)", res.Server, res.Server)
+			return fmt.Errorf("the server %s is not classified yet: propose its tools first (kind: tools, content empty)", res.Server)
 		}
 		if err := res.CheckTool(c); err != nil {
 			return err
@@ -420,8 +426,12 @@ func (r *Rights) check(p *Proposal) error {
 			return err
 		}
 		p.Content = f.Text()
+	case Server:
+		return r.checkServer(p)
+	case Desktop:
+		return r.checkDesktop(p)
 	default:
-		return fmt.Errorf("a proposal is a skill, a list item, the style, a server's tools, a resource, a designation, a sender, a project, a destination or a folder (access), not %q", p.Kind)
+		return fmt.Errorf("a proposal is a skill, a list item, the style, a server's tools, a resource, a designation, a sender, a project, a destination, a folder (access), a server (server) or the desktop (desktop), not %q", p.Kind)
 	}
 	return nil
 }
@@ -578,6 +588,13 @@ func (r *Rights) headline(p Proposal) string {
 			}
 		}
 		return say.Say(lang, "propose_access", p.Name)
+	case Server:
+		if _, had := mcpEntry(p.Before, p.Name); had {
+			return say.Say(lang, "propose_server_change", p.Name)
+		}
+		return say.Say(lang, "propose_server", p.Name)
+	case Desktop:
+		return say.Say(lang, "propose_desktop", p.Name)
 	}
 	return say.Say(lang, "propose_style")
 }
@@ -631,6 +648,20 @@ func (r *Rights) after(p Proposal) string {
 		}
 		f, _ := access.ParseOne(p.Content)
 		return a.With(p.Name, f).Text()
+	}
+	if p.Kind == Server {
+		s, err := afterServer(p.Before, p.Name, p.Content)
+		if err != nil {
+			return p.Before
+		}
+		return s
+	}
+	if p.Kind == Desktop {
+		s, err := afterDesktop(p.Before, p.Content)
+		if err != nil {
+			return p.Before
+		}
+		return s
 	}
 	if p.Kind == Project {
 		ps, err := project.Parse([]byte(p.Before))

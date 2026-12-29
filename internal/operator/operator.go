@@ -122,11 +122,12 @@ var Tools = []mcp.Tool{
 	{
 		Name: "propose",
 		Description: "Propose a change to your rules to the person: a skill, a list item, your style, what a server's tools " +
-			"do, a resource, a designation, a sender, a project, a destination she may send to without asking. They see the exact change and click Yes or No; the engine writes it on Yes. Nothing changes until then.",
+			"do, a resource, a designation, a sender, a project, a destination she may send to without asking, a folder to read, a server " +
+			"for her (mcp.json), the desktop she drives. They see the exact change and click Yes or No; the engine writes it on Yes. Nothing changes until then.",
 		InputSchema: mcp.Object(map[string]any{
-			"kind":    map[string]any{"type": "string", "enum": []string{"skill", "list", "style", "tools", "resource", "designation", "sender", "project", "destination", "access"}},
-			"name":    map[string]any{"type": "string", "description": "skill: its name; list: the list's name; tools: the server; resource, designation, sender or project: its name; style or destination: leave empty"},
-			"content": map[string]any{"type": "string", "description": "skill or style: the whole new text; tools: the server's classification as JSON, or empty for the engine's; resource, designation, sender or project: its settings as JSON; destination: {\"address\": …}, {\"domain\": …} or {\"resource\": …}"},
+			"kind":    map[string]any{"type": "string", "enum": []string{"skill", "list", "style", "tools", "resource", "designation", "sender", "project", "destination", "access", "server", "desktop"}},
+			"name":    map[string]any{"type": "string", "description": "skill: its name; list: the list's name; tools or server: the server; resource, designation, sender or project: its name; access: the folder; style, destination or desktop: leave empty"},
+			"content": map[string]any{"type": "string", "description": "skill or style: the whole new text; tools: the server's classification as JSON, or empty for the engine's; resource, designation, sender or project: its settings as JSON; destination: {\"address\": …}, {\"domain\": …} or {\"resource\": …}; server: {\"command\": …, \"args\": […]}; desktop: {\"server\": …, \"tools\": […], \"deny\": […]}"},
 			"item":    map[string]any{"type": "string", "description": "list: the item to add"},
 			"why":     map[string]any{"type": "string", "description": "one line for the person"},
 		}, "kind"),
