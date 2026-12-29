@@ -16,7 +16,7 @@ their MCP servers.
 Read, in this order: [README.md](README.md), [docs/architecture.md](docs/architecture.md) (the
 roles, the invariants, the data and the flows), [docs/security.md](docs/security.md), then the
 note of what you work on ([memory](docs/memory.md), [conversations](docs/conversations.md),
-[the desktop app](docs/desktop.md)). Her
+[the desktop app](docs/desktop.md), [autonomy](docs/autonomy.md)). Her
 persona is `internal/prompt/core.md`, with a part per role beside it.
 
 ## How we work

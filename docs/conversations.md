@@ -6,7 +6,7 @@ that you find where you left them, on your computer as on your phone.
 The examples (topics, channel names) are **illustrations**, never content of the engine. The
 markers **[guaranteed]**, **[instructed]** and **[hoped]** have the meaning given in
 [architecture](architecture.md); so do the roles (her, web runs, agents, the engine) and the
-invariants (I1 to I22, [architecture](architecture.md), § 2).
+invariants (I1 to I25, [architecture](architecture.md), § 2).
 
 ## 0. What is wrong today
 

@@ -9,7 +9,7 @@ The underlying principle: **what matters is held by code or by Claude Code, not 
 goodwill.** A model can be fooled. Instructions reduce the risk; mechanisms bound it.
 
 This note follows [architecture](architecture.md), which is the source of truth: the roles (the
-engine, her, web runs, the dream, agents, the desk run), the invariants (I1 to I22) and the flows. When
+engine, her, web runs, the dream, agents, the desk run), the invariants (I1 to I25) and the flows. When
 the two disagree, the architecture wins. Each rule carries a marker, as defined there:
 **[guaranteed]** (held by code), **[instructed]** (held only by a prompt), **[hoped]** (expected
 from a strong model, without any rule), **[attested]** (held by your word, on a click).
@@ -71,7 +71,8 @@ writes apart, and gives no words of its own to the web or to an agent.
   commit is refused (I17). **[guaranteed]** for what goes through the engine; see § 6 for the
   browser, where it is harder.
 - **The open web is never in a run that holds your data** (I1). Her run loads no server of the web
-  family, no `WebFetch`, `WebSearch` or browser, and no shell. The web is read by **web runs**,
+  family, no `WebFetch`, `WebSearch` or browser, and no shell with network (autonomy, #21: a
+  sandboxed shell, network closed). The web is read by **web runs**,
   which hold no file, memory or mail, and receive only their brief: your message as you wrote it, a
   topic you approved, a brief of hers from a conversation that read no outside content, or, once
   it has, a brief written from your own messages by a run that has no tool and sees nothing else
@@ -96,7 +97,10 @@ writes apart, and gives no words of its own to the web or to an agent.
   What it returns to her is also a form, validated by the engine (I6). **[guaranteed]**
 - **The desktop is driven by a run of its own**, on your message as you wrote it and her clean
   memory, never on her words (architecture § 3.10). **[guaranteed]** What it sees on the screen is
-  outside content: what it types there is held by its prompt only. **[instructed]**
+  outside content: what it types there is held by its prompt only. **[instructed]** Autonomy (#25)
+  replaces it by her own calls: an application that can send or pay is marked, and the desktop
+  makes each action in it wait for you. **[guaranteed]** by the desktop for marked applications;
+  **[instructed]** elsewhere.
 - **An agent's instruction** is your message as you wrote it, an instruction of hers from a
   conversation that read no outside content, one written from your own messages once it has
   (as a web run's brief, #13), or a standing instruction you accepted, started by an event the engine read on the
@@ -158,7 +162,8 @@ set it.
 - **Denied by role**:
   - `Agent` (sub-agents) to every run except web runs (I11). A web run's sub-agents have its
     rights only: the engine bounds the run's tools, and a sub-agent cannot have more;
-  - for her, the shell and every tool of the web (I1); a commit tool and every tool of a server that
+  - for her, the shell (autonomy: allowed in the sandbox, network closed, #21) and every tool of
+    the web (I1); a commit tool and every tool of a server that
     is not hers, by name; her `inbox/`, reading included;
   - for web runs, every tool that acts or sends, and every file tool; for the watch, the network;
   - for an agent: her whole folder and the engine's state, reading included; your credentials
