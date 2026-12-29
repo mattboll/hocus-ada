@@ -24,6 +24,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/improve"
+	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/mission"
 	"github.com/mattboll/hocus-ada/internal/notify"
 	"github.com/mattboll/hocus-ada/internal/operator"
@@ -201,6 +202,7 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 	defer stop()
 	go stopWhenReplaced(ctx, p, logger, stop)
 	go proposeClassesAgain(p, c, rts, logger)
+	go classifyServers(p, c, rts, logger)
 	go proposeTopics(p, c, rts, logger)
 	go tellCardsDropped(p, c, func(cmd door.Command) { door.OpenOutbox(p.State).Put(cmd) }, logger)
 	go func() {
@@ -250,6 +252,38 @@ func proposeClassesAgain(p home.Paths, c home.Config, rts *rights.Rights, logger
 	}
 	if err := os.WriteFile(flag, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600); err != nil {
 		logger.Printf("classes: %v", err)
+	}
+}
+
+// classifyServers classifies, from what each says of its tools, the servers of mcp.json not
+// classified yet, and those classified exactly as the engine proposed them before keep was drawn
+// from the hints (#20): each one the engine may classify alone, the person is told in General. A
+// server it may not classify alone waits for her proposal; one that does not answer is logged.
+func classifyServers(p home.Paths, c home.Config, rts *rights.Rights, logger *log.Logger) {
+	servers, err := mcp.Servers(p.Home)
+	if err != nil {
+		logger.Printf("classify: %v", err)
+		return
+	}
+	threads, err := thread.List(p.Home, say.Say(c.Lang(), "general"))
+	if err != nil {
+		logger.Printf("classify: %v", err)
+		return
+	}
+	general := thread.Find(threads, door.General)
+	for _, name := range mcp.Names(servers) {
+		if !servers[name].Stdio() {
+			continue
+		}
+		unlock, err := rts.Lock()
+		if err != nil {
+			logger.Printf("classify %s: %v", name, err)
+			return
+		}
+		if _, err := rts.Classify(general, name); err != nil {
+			logger.Printf("classify %s: %v", name, err)
+		}
+		unlock()
 	}
 }
 

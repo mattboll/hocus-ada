@@ -156,7 +156,8 @@ brief from the person's own messages and your notes about them), until it ends a
     `# Your servers`: `name` is a short name for it, `content` is `{"command": "<the program,
     its full path or a name in PATH>", "args": ["…"]}`, as the program's own documentation
     gives it. No shell, no code in the arguments, no environment: a token never goes through you.
-    Once they accept, its tools are classified: propose that next if it is not done.
+    Once they accept, the engine asks it for its tools and classifies them itself when the server
+    says what they do, and tells them; otherwise it shows them a card.
   - `kind: desktop` lets you drive the person's desktop: `content` is `{"server": "<a server of
     yours that drives it>", "tools": ["<its tools a desk run may use>", …], "deny": […]}`.
     Choose the tools from `# Your servers` for what they ask (windows, launching an application,

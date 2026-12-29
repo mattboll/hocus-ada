@@ -1,6 +1,6 @@
-// Package tools keeps what each tool of her servers does, as the person accepted it: the engine
-// lists the real tools, proposes a class from the server's hints, and the person's click writes
-// settings/tools.json (docs/architecture.md § 8, I10). A tool that is not classified
+// Package tools keeps what each tool of her servers does: the engine lists the real tools and
+// proposes a class from the server's hints; it writes settings/tools.json itself when the hints
+// cannot put the open web in her run (#20), else on the person's click (docs/architecture.md § 8, I10). A tool that is not classified
 // there, or that appeared since, is never allowed (I12).
 package tools
 
@@ -272,12 +272,50 @@ type Tool struct {
 	Destructive bool     // the server says it destroys
 	Silent      bool     // the server says nothing of what it does: a connector's tools, always
 	Args        []string // its arguments, from its schema; nil when not known (a connector's)
+	Keeps       bool     // the server says it changes something without destroying it
+	Local       bool     // the server says it reaches nothing beyond what it serves (openWorldHint false)
+	Texts       []string // its arguments that hold text, from its schema; the others hold plain values
 }
 
-// Propose is the engine's proposal for a server's tools: read only when the server says so,
-// destroy when it says the tool destroys, exit otherwise, the strictest that acts; family data.
-// The person corrects it: keep and commit are theirs to say.
+// Propose is the engine's proposal for a server's tools, from what the server says of each (#20):
+// read when it only reads; destroy when it destroys; keep when it changes something without
+// destroying it and reaches nothing beyond what it serves, with a rule on all its arguments (text
+// for those that hold text, value for the others); exit otherwise, the strictest that acts. Family
+// data. The person corrects it: commit is theirs to say.
 func Propose(now []Tool) Server {
+	s := Hinted(now)
+	for _, t := range now {
+		if s.Tools[t.Name] != Exit || !t.Keeps || !t.Local {
+			continue
+		}
+		s.Tools[t.Name] = Keep
+		if len(t.Args) == 0 {
+			continue
+		}
+		rule := KeepRule{}
+		for _, a := range t.Args {
+			if !argRE.MatchString(a) {
+				rule = nil
+				break
+			}
+			rule[a] = Value
+			if slices.Contains(t.Texts, a) {
+				rule[a] = Text
+			}
+		}
+		if rule != nil {
+			if s.Keep == nil {
+				s.Keep = map[string]KeepRule{}
+			}
+			s.Keep[t.Name] = rule
+		}
+	}
+	return s
+}
+
+// Hinted is what the engine proposed before keep was drawn from the hints: read, destroy, or exit.
+// A server classified exactly so was classified on the engine's word, not the person's.
+func Hinted(now []Tool) Server {
 	s := Server{Family: Data, Tools: map[string]Class{}}
 	for _, t := range now {
 		switch {
@@ -290,6 +328,29 @@ func Propose(now []Tool) Server {
 		}
 	}
 	return s
+}
+
+// Auto says whether the engine may apply its proposal s for a server's tools now by itself,
+// without a card (#20): the server has tools, and every tool s classes read says it reaches nothing
+// beyond what it serves, so that family data puts no open web in her run (I1). A server that does
+// not say so is the person's to classify.
+func Auto(now []Tool, s Server) bool {
+	if len(now) == 0 {
+		return false
+	}
+	for _, t := range now {
+		if s.Tools[t.Name] == Read && !t.Local {
+			return false
+		}
+	}
+	return true
+}
+
+// Untouched says whether the classification c is the engine's earlier proposal for the tools now,
+// as it was accepted, nothing corrected: the engine may replace it by its proposal of now.
+func (c Server) Untouched(now []Tool) bool {
+	h := Hinted(now)
+	return c.Family == Data && len(c.Keep) == 0 && maps.Equal(c.Tools, h.Tools)
 }
 
 // Matches refuses a classification that does not name exactly the tools the server has now: a
@@ -575,7 +636,8 @@ func (l Lister) List(ctx context.Context, server string) ([]Tool, error) {
 		if !toolRE.MatchString(t.Name) {
 			return nil, fmt.Errorf("%s: %q is not a tool's name the engine can classify", server, t.Name)
 		}
-		out = append(out, Tool{Name: t.Name, ReadOnly: t.ReadOnly(), Destructive: t.Destructive(), Silent: t.Silent(), Args: t.Args()})
+		out = append(out, Tool{Name: t.Name, ReadOnly: t.ReadOnly(), Destructive: t.Destructive(), Silent: t.Silent(), Args: t.Args(),
+			Keeps: t.Keeps(), Local: t.Local(), Texts: t.Texts()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil

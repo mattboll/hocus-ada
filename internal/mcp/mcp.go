@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"slices"
 	"sort"
 )
 
@@ -41,6 +42,49 @@ func (t Tool) Silent() bool {
 func (t Tool) Destructive() bool {
 	a := t.Annotations
 	return a != nil && a.DestructiveHint != nil && *a.DestructiveHint
+}
+
+// Local says whether the server says the tool reaches nothing beyond what it serves: its
+// openWorldHint is false, said, not left out (left out, it is true).
+func (t Tool) Local() bool {
+	a := t.Annotations
+	return a != nil && a.OpenWorldHint != nil && !*a.OpenWorldHint
+}
+
+// Keeps says whether the server says the tool changes something without destroying it: its
+// readOnlyHint and its destructiveHint are both false, said (a destructiveHint left out is true).
+func (t Tool) Keeps() bool {
+	a := t.Annotations
+	return a != nil && a.ReadOnlyHint != nil && !*a.ReadOnlyHint && a.DestructiveHint != nil && !*a.DestructiveHint
+}
+
+// Texts are the names of the tool's arguments whose schema says they hold text: a string, a string
+// or null, or a list of strings. The others hold numbers, booleans, objects or nothing said.
+func (t Tool) Texts() []string {
+	props, _ := t.InputSchema["properties"].(map[string]any)
+	var out []string
+	for name, p := range props {
+		schema, _ := p.(map[string]any)
+		if items, ok := schema["items"].(map[string]any); ok && schema["type"] == "array" {
+			schema = items
+		} else if types, ok := schema["type"].([]any); ok && slices.Contains(types, any("array")) {
+			if items, ok := schema["items"].(map[string]any); ok {
+				schema = items
+			}
+		}
+		switch ty := schema["type"].(type) {
+		case string:
+			if ty == "string" {
+				out = append(out, name)
+			}
+		case []any:
+			if slices.Contains(ty, any("string")) {
+				out = append(out, name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Args are the names of the tool's arguments, from its schema's properties, sorted; never nil.
