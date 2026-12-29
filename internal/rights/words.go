@@ -64,6 +64,10 @@ func (r *Rights) words(p Proposal) string {
 		return fieldsText(lang, senderFields(lang, now), was, had) + say.Say(lang, "send_means") + "\n"
 	case Access:
 		return r.accessWords(p)
+	case Server:
+		return serverWords(lang, p)
+	case Desktop:
+		return desktopWords(lang, p)
 	case Project:
 		now, _ := project.ParseOne(p.Content)
 		var was []field
