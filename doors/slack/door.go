@@ -355,8 +355,15 @@ func (d *Door) post(c door.Command) {
 		return
 	}
 	head, body := c.Headline, c.Text
-	if head != "" && strings.HasPrefix(body, head) {
-		body = strings.TrimLeft(body[len(head):], " \n")
+	if head != "" {
+		// The text begins with its headline, bold or not: it is shown once, above it.
+		lead := strings.TrimLeft(body, " \n")
+		for _, h := range []string{"**" + head + "**", head} {
+			if strings.HasPrefix(lead, h) {
+				body = strings.TrimLeft(lead[len(h):], " \n")
+				break
+			}
+		}
 	}
 	var blocks []any
 	section := func(t string) any {

@@ -504,3 +504,24 @@ func TestText(t *testing.T) {
 		}
 	}
 }
+
+// A text that begins with its headline in bold shows the headline once, as with a plain one.
+func TestHeadlineShownOnce(t *testing.T) {
+	r := startDoor(t)
+	for i, text := range []string{"**Not started: the setting is missing.**\n\nThe rest.", "Not started: the setting is missing.\nThe rest."} {
+		r.send(door.Command{Type: door.Post, ID: fmt.Sprintf("h-%d", i), Thread: "general",
+			Headline: "Not started: the setting is missing.", Text: text})
+		p := waitCalls(t, r.slack, "chat.postMessage", i+1)[i]
+		var blocks []map[string]any
+		json.Unmarshal([]byte(p.Get("blocks")), &blocks)
+		var shown []string
+		for _, b := range blocks {
+			if b["type"] == "section" {
+				shown = append(shown, b["text"].(map[string]any)["text"].(string))
+			}
+		}
+		if len(shown) != 2 || shown[0] != "*Not started: the setting is missing.*" || shown[1] != "The rest." {
+			t.Errorf("text %d shown as %q", i, shown)
+		}
+	}
+}
