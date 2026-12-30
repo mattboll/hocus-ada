@@ -1,8 +1,9 @@
 // Package operator gives the operator her tools: her folder's file tools, and the engine's own MCP
 // server with read, which starts a web run on the person's words, or on hers while her conversation
 // read no outside content (§ 3.3, #13), and returns its closed state, validated values and text (#5), propose, which proposes a right to
-// the person, start_agent, which starts an agent in one of their projects, and desk, which drives
-// their desktop on their own message (§ 3.10).
+// the person, start_agent, which starts an agent in one of their projects, run_command, which runs
+// one of their named commands (#24), and desk, which drives their desktop on their own message
+// (§ 3.10).
 package operator
 
 import (
@@ -36,6 +37,7 @@ const (
 	AgentTool   = "mcp__assistant__start_agent"
 	DeskTool    = "mcp__assistant__desk"
 	DepositTool = "mcp__assistant__deposit"
+	CommandTool = "mcp__assistant__run_command"
 )
 
 // FileTools are the operator's built-in tools.
@@ -46,7 +48,7 @@ var FileTools = []string{"Read", "Grep", "Glob", "Edit", "Write"}
 // engine's tools.
 func Allow(p home.Paths) []string {
 	h := "/" + p.Home
-	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool}
+	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool}
 }
 
 // MCPConfig writes the MCP configuration of the operator's run in the thread name, and returns its
@@ -97,6 +99,9 @@ type Server struct {
 	Desk    *desk.Desk
 	// Deposit puts a file of her inbox in a folder of the person's drive (#64).
 	Deposit func(ctx context.Context, resource, file string, values map[string]string) error
+	// Command runs one of the person's named commands with its arguments (#24), and returns what
+	// she is told.
+	Command func(ctx context.Context, name string, args map[string]string) (string, error)
 }
 
 // Tools are the server's tools.
@@ -123,11 +128,11 @@ var Tools = []mcp.Tool{
 		Name: "propose",
 		Description: "Propose a change to your rules to the person: a skill, a list item, your style, what a server's tools " +
 			"do, a resource, a designation, a sender, a project, a destination she may send to without asking, a folder to read, a server " +
-			"for her (mcp.json), the desktop she drives. They see the exact change and click Yes or No; the engine writes it on Yes. Nothing changes until then.",
+			"for her (mcp.json), the desktop she drives, a command of theirs she runs. They see the exact change and click Yes or No; the engine writes it on Yes. Nothing changes until then.",
 		InputSchema: mcp.Object(map[string]any{
-			"kind":    map[string]any{"type": "string", "enum": []string{"skill", "list", "style", "tools", "resource", "designation", "sender", "project", "destination", "access", "server", "desktop"}},
-			"name":    map[string]any{"type": "string", "description": "skill: its name; list: the list's name; tools or server: the server; resource, designation, sender or project: its name; access: the folder; style, destination or desktop: leave empty"},
-			"content": map[string]any{"type": "string", "description": "skill or style: the whole new text; tools: the server's classification as JSON, or empty for the engine's; resource, designation, sender or project: its settings as JSON; destination: {\"address\": …}, {\"domain\": …} or {\"resource\": …}; server: {\"command\": …, \"args\": […]}; desktop: {\"server\": …, \"tools\": […], \"deny\": […]}"},
+			"kind":    map[string]any{"type": "string", "enum": []string{"skill", "list", "style", "tools", "resource", "designation", "sender", "project", "destination", "access", "server", "desktop", "command"}},
+			"name":    map[string]any{"type": "string", "description": "skill: its name; list: the list's name; tools or server: the server; resource, designation, sender, project or command: its name; access: the folder; style, destination or desktop: leave empty"},
+			"content": map[string]any{"type": "string", "description": "skill or style: the whole new text; tools: the server's classification as JSON, or empty for the engine's; resource, designation, sender or project: its settings as JSON; destination: {\"address\": …}, {\"domain\": …} or {\"resource\": …}; server: {\"command\": …, \"args\": […]}; desktop: {\"server\": …, \"tools\": […], \"deny\": […]}; command: {\"run\": [\"<program's full path>\", \"…\", \"{name}\"], \"args\": {\"name\": \"value\" or \"path\"}, \"network\": true or false}"},
 			"item":    map[string]any{"type": "string", "description": "list: the item to add"},
 			"why":     map[string]any{"type": "string", "description": "one line for the person"},
 		}, "kind"),
@@ -159,6 +164,20 @@ var Tools = []mcp.Tool{
 			"resource": map[string]any{"type": "string", "description": "the resource's name, an rclone destination"},
 			"values":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "the values its sort names; leave empty when it names none"},
 		}, "file", "resource"),
+	},
+	{
+		Name: "run_command",
+		Description: "Run one of the person's named commands (settings/commands.json), at once, without a card: the engine " +
+			"runs it exactly as they named it, with their rights, and returns its exit code and what it printed (cut at 64 KiB). " +
+			"args: a value for each of its placeholders, checked by kind: value is a plain word or phrase, never starting " +
+			"with '-'; path is the absolute path of a file or folder in your folder or in a folder they gave you. A command " +
+			"that reaches the network prints outside content: this conversation is marked after it, and once marked such a " +
+			"command runs only without arguments. When they ask for something a command would do and it is not named yet, " +
+			"propose it (kind: command), once.",
+		InputSchema: mcp.Object(map[string]any{
+			"name": map[string]any{"type": "string", "description": "the command's name, in settings/commands.json"},
+			"args": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "a value for each of its placeholders; leave empty when it has none"},
+		}, "name"),
 	},
 	{
 		Name: "desk",
@@ -214,6 +233,22 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 				return err.Error(), true
 			}
 			return "Done as the resource says: deposited and checked, or shown to the person with Deposit and Drop. You are told the outcome in this thread.", false
+		case "run_command":
+			if s.Command == nil {
+				return "running commands is not available", true
+			}
+			var q struct {
+				Name string            `json:"name"`
+				Args map[string]string `json:"args"`
+			}
+			if err := json.Unmarshal(args, &q); err != nil {
+				return "bad arguments: " + err.Error(), true
+			}
+			text, err := s.Command(ctx, q.Name, q.Args)
+			if err != nil {
+				return err.Error(), true
+			}
+			return text, false
 		case "desk":
 			if s.Desk == nil {
 				return "driving the desktop is not available", true

@@ -88,8 +88,11 @@ func TestTheServer(t *testing.T) {
 	for _, x := range cl.call("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, x.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, " ") != "read propose start_agent deposit desk" {
+	if strings.Join(names, " ") != "read propose start_agent deposit run_command desk" {
 		t.Errorf("tools/list: %v", names)
+	}
+	if text, isErr := cl.tool("run_command", map[string]any{"name": "x"}); !isErr || !strings.Contains(text, "not available") {
+		t.Errorf("run_command without commands: %q %v", text, isErr)
 	}
 	if text, isErr := cl.tool("desk", map[string]any{}); !isErr || !strings.Contains(text, "not available") {
 		t.Errorf("desk without a desk: %q %v", text, isErr)

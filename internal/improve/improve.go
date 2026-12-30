@@ -52,6 +52,7 @@ var Packages = map[string]string{
 	"internal/anticheat":       "the test that nothing specific to a person is in the engine",
 	"internal/browser":         "her browser for missions: its profile, its proxy",
 	"internal/deposit":         "a mission's file put in a resource: on its own or on your click",
+	"internal/command":         "the person's named commands she runs: settings/commands.json, run_command",
 	"internal/clock":           "the clock: reminders, background runs, their schedule",
 	"internal/designate":       "designations: the person's gestures, as identifiers",
 	"internal/destination":     "approved destinations: where an exit may go without a click",

@@ -113,6 +113,11 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 			return 2
 		}
 	}
+	// A command's arguments are refused once she read outside content before it: the command
+	// that marks her takes those of a clean conversation (#24).
+	if call.Tool == mark.CommandTool {
+		touched = was
+	}
 	if touched {
 		if why := mark.Refused(p, call); why != "" {
 			fmt.Fprintln(errOut, why)

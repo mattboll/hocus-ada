@@ -68,6 +68,8 @@ func (r *Rights) words(p Proposal) string {
 		return serverWords(lang, p)
 	case Desktop:
 		return desktopWords(lang, p)
+	case Command:
+		return commandWords(lang, p)
 	case Project:
 		now, _ := project.ParseOne(p.Content)
 		var was []field

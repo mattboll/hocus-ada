@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mattboll/hocus-ada/internal/command"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/reader"
@@ -208,5 +209,42 @@ func TestTheHooks(t *testing.T) {
 	}
 	if _, err := ParseCall([]byte("garbage")); err == nil {
 		t.Error("garbage parsed")
+	}
+}
+
+// A command the person said reaches the network prints outside content; once marked, it runs only
+// without arguments. One that does not reach it marks nothing and takes its arguments at any mark
+// (#24).
+func TestNamedCommands(t *testing.T) {
+	p := folder(t)
+	os.MkdirAll(filepath.Join(p.Home, "settings"), 0o700)
+	os.WriteFile(filepath.Join(p.Home, command.File), []byte(command.Commands{
+		"count": {Run: []string{"/usr/bin/wc", "{file}"}, Args: map[string]command.Kind{"file": command.Path}},
+		"fetch": {Run: []string{"/usr/bin/curl", "{url}"}, Args: map[string]command.Kind{"url": command.Value}, Network: true},
+		"news":  {Run: []string{"/usr/local/bin/news"}, Network: true},
+	}.Text()), 0o600)
+	for name, want := range map[string]bool{"count": false, "fetch": true, "news": true, "unknown": true} {
+		if got := reads(t, p, call(p, CommandTool, map[string]any{"name": name})); got != want {
+			t.Errorf("%s reads outside content: %v, want %v", name, got, want)
+		}
+	}
+	for _, c := range []struct {
+		name    string
+		args    map[string]any
+		refused bool
+	}{
+		{"count", map[string]any{"file": "/x"}, false},
+		{"news", nil, false},
+		{"news", map[string]any{}, false},
+		{"fetch", map[string]any{"url": "https://example.com/?q=secret"}, true},
+		{"unknown", nil, true},
+	} {
+		in := map[string]any{"name": c.name}
+		if c.args != nil {
+			in["args"] = c.args
+		}
+		if why := Refused(p, call(p, CommandTool, in)); (why != "") != c.refused {
+			t.Errorf("%s %v once marked: %q, want refused %v", c.name, c.args, why, c.refused)
+		}
 	}
 }

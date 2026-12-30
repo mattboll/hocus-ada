@@ -117,7 +117,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I21 | No run can modify the engine. | [guaranteed] |
 | I22 | A keep call is checked argument by argument; a call its rule does not cover is an exit. | [guaranteed] |
 | I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, writing only her folder and the folders given for writing. | [guaranteed], to build |
-| I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text. | [guaranteed], to build |
+| I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text; one you said reaches the network marks her, and takes no argument once she is marked. | [guaranteed] |
 | I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed], to build |
 
 And three instructions only a prompt holds: she **asks instead of guessing** when your answer refers
@@ -744,6 +744,27 @@ takes no text of hers, the engine gives the run your message.
 **[guaranteed]** for what the run holds and may call. What it sees on the screen is outside
 content, a page or a mail included; what it types there is bounded by its clean memory and your
 words, and held by its prompt only. **[instructed]**
+
+### 3.11 Your commands
+
+A command you named (`settings/commands.json`, #24) she runs with `run_command(name, args)`, without
+a card: the engine runs it, not her run, exactly as written, with your rights and the network, in
+your home folder, nothing on its input, for 5 minutes at most; she gets its exit code and its first
+64 KiB of output. **[guaranteed]**
+
+- **It is named on a card**, the first time you ask: the program's full path (`/…` or `~/…`), its
+  fixed arguments, and placeholders, each a whole argument (`{name}`) of kind `value` (plain, never
+  starting with `-`, so never an option) or `path` (a file or folder of her folder or of a folder
+  you gave her, links resolved). No shell (`sh`, `env`, `sudo`…), no interpreter given code
+  (`python3 -c`). The engine writes it on your click (I10). **[guaranteed]**
+- **Its output marks her** when you said it reaches the network (`"network": true`, on its card),
+  like a mail: it is outside content. Once she is marked, such a command takes no argument, since
+  an argument could carry what she read out; one that reaches no network takes its arguments at
+  any mark. **[guaranteed]** for the engine's side; whether it really reaches the network is your
+  word.
+- **Each run is two lines of the outside journal**, before (the command and its arguments) and
+  after (its exit code).
+- What the script does is its author's: you (§ 15).
 
 ## 4. The engine: what it is made of
 
