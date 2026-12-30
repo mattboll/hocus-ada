@@ -117,10 +117,25 @@ func resolve(path string) string {
 	}
 }
 
+// Layout is what the engine keeps at the top of her folder. Anything else there was written by her
+// shell, which may have read outside content (I23): reading it is reading outside content.
+var Layout = []string{home.Marker, "config.json", "mcp.json", "connectors.json", ".gitignore", ".claude", ".git",
+	"journal", "registry", "settings", "memory", "inbox"}
+
 // places are the paths whose reading is reading outside content: memory/outside/ when it holds
-// anything, and each day of your journal with an entry of a marked run.
+// anything, each day of your journal with an entry of a marked run, and what her shell wrote in her
+// folder, out of her layout.
 func places(p home.Paths) ([]string, error) {
 	var out []string
+	top, err := os.ReadDir(p.Home)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range top {
+		if !slices.Contains(Layout, e.Name()) {
+			out = append(out, resolve(filepath.Join(p.Home, e.Name())))
+		}
+	}
 	dir := filepath.Join(p.Home, OutsideDir)
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		out = append(out, resolve(dir))

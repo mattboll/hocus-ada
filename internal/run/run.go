@@ -279,8 +279,11 @@ func (r *Runner) env(s Spec) ([]string, error) {
 		if s.Role.OwnConfig() && k == "CLAUDE_CONFIG_DIR" {
 			continue
 		}
-		// An agent runs commands: none of your credentials reach them (I18).
-		if s.Role == Agent && Credential(k) {
+		// An agent runs commands: none of your credentials reach them (I18). Nor her shell's
+		// (I23), but the login of her own Claude Code. Not through Claude Code's scrub
+		// (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB): with it, the sandbox let a command write anywhere in
+		// the home folder (docs/security.md § 9).
+		if s.Role == Agent && Credential(k) || s.Role == Operator && Credential(k) && !claudeLogin[k] {
 			continue
 		}
 		env = append(env, kv)

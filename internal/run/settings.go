@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mattboll/hocus-ada/internal/home"
@@ -113,6 +114,9 @@ type Sandbox struct {
 type Filesystem struct {
 	DenyWrite []string `json:"denyWrite"`
 	DenyRead  []string `json:"denyRead"`
+	// AllowRead opens again, for reading, a folder under one DenyRead closes; DenyRead inside it
+	// still wins.
+	AllowRead []string `json:"allowRead,omitempty"`
 }
 
 type Network struct {
@@ -238,7 +242,20 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 		}
 		deny = append(deny, d)
 	}
-	var denyRead, denyWrite []string
+	if s.Role == Operator && len(s.AllowedDomains) > 0 {
+		// Her shell has no network: a command that reached it would be an exit no card shows (I23).
+		return Settings{}, errors.New("her run has no network: her shell's is closed")
+	}
+	var denyRead, denyWrite, allowRead []string
+	if s.Role == Operator {
+		// Her shell writes in her folder, never her memory: what a command read could reach her
+		// clean notes, and the hook does not see what it writes (I23). Her file tools write it,
+		// each call decided by the hook.
+		denyWrite = append(denyWrite, sandboxPath(filepath.Join(p.Home, "memory")))
+		// It reads what her file tools read: her folder and the folders given to her, what looks
+		// like a secret in them left out; the rest of the people's folders is closed to it.
+		denyRead, allowRead = shellReads(s)
+	}
 	for _, g := range f.NoRead {
 		deny = append(deny, rule("Read", g), rule("Edit", g))
 		denyRead = append(denyRead, sandboxPath(g.path))
@@ -271,10 +288,43 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 			AutoAllowBashIfSandboxed: s.Role != Agent,
 			AllowUnsandboxedCommands: false,
 			FailIfUnavailable:        true,
-			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead},
+			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead, AllowRead: allowRead},
 			Network:                  Network{AllowedDomains: orEmpty(s.AllowedDomains)},
 		},
 	}, nil
+}
+
+// closedToHerShell are where people keep their files: her shell reads none of them, but the
+// folders her file tools read (I23).
+var closedToHerShell = []string{"/home", "/root", "/mnt", "/media", "/srv", "/var/mail", "/run/user"}
+
+// shellReads are, for her shell, the folders closed to it, and those opened again: the folders
+// her file tools read, from their allow rules, and inside them what their deny rules leave out.
+func shellReads(s SettingsSpec) (deny, allow []string) {
+	deny = append(deny, closedToHerShell...)
+	if user, err := os.UserHomeDir(); err == nil && !slices.ContainsFunc(closedToHerShell, func(c string) bool { return within(user, c) }) {
+		deny = append(deny, user)
+	}
+	for _, a := range s.Allow {
+		if path, ok := absoluteRule("Read", a); ok {
+			allow = append(allow, strings.TrimSuffix(path, "/**"))
+		}
+	}
+	for _, d := range s.Deny {
+		if path, ok := absoluteRule("Read", d); ok {
+			deny = append(deny, path)
+		}
+	}
+	return deny, allow
+}
+
+// absoluteRule is the absolute path of a permission rule of tool written on one ("Tool(//…)").
+func absoluteRule(tool, rule string) (string, bool) {
+	inner, ok := strings.CutPrefix(rule, tool+"(//")
+	if !ok || !strings.HasSuffix(inner, ")") {
+		return "", false
+	}
+	return "/" + strings.TrimSuffix(inner, ")"), true
 }
 
 // rule writes a permission rule on an absolute path: Claude Code reads "//" as the root of the

@@ -261,9 +261,14 @@ func TestAnAgentsEnvironment(t *testing.T) {
 	if _, err := r.env(Spec{Role: Agent, Env: map[string]string{"CLAUDE_CONFIG_DIR": "/tmp"}}); err == nil {
 		t.Error("a run set its own configuration folder")
 	}
-	// The operator keeps your environment: she runs no command of a project.
-	if env, _ := r.env(Spec{Role: Operator}); !slices.Contains(env, "GH_TOKEN=yours") {
-		t.Error("the operator lost your environment")
+	// Her run has a shell: no credential of yours reaches it either, the rest does (I23). A run
+	// without a shell keeps your environment.
+	if env, _ := r.env(Spec{Role: Operator}); slices.Contains(env, "GH_TOKEN=yours") || slices.Contains(env, "SSH_AUTH_SOCK=/run/agent.sock") ||
+		!slices.Contains(env, "LANG=C.UTF-8") {
+		t.Errorf("her run's environment: %v", env)
+	}
+	if env, _ := r.env(Spec{Role: Dream}); !slices.Contains(env, "GH_TOKEN=yours") {
+		t.Error("a run without a shell lost your environment")
 	}
 }
 
@@ -343,5 +348,44 @@ func TestAgentGitOnTwoForges(t *testing.T) {
 		if _, err := AgentGit(t.TempDir(), "", bad); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
+	}
+}
+
+// Her shell has no network, and writes neither her memory nor her rules; other roles keep the
+// network their role needs (I23).
+func TestHerShellsSandbox(t *testing.T) {
+	p := paths(t)
+	if _, err := Build(p, SettingsSpec{Role: Operator, AllowedDomains: []string{"example.org"}}); err == nil {
+		t.Error("her run was given network")
+	}
+	given := "/srv/shared/docs"
+	s, err := Build(p, SettingsSpec{Role: Operator,
+		Allow: []string{"Bash", "Read(/" + p.Home + "/**)", "Read(/" + given + "/**)", "Edit(/" + p.Home + "/memory/**)"},
+		Deny:  []string{"Read(/" + given + "/**/.env)", "mcp__mail__pay"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := s.Sandbox
+	// It reads what her file tools read, and none of the people's folders but those.
+	if !slices.Equal(sb.Filesystem.AllowRead, []string{p.Home, given}) {
+		t.Errorf("her shell reads %v", sb.Filesystem.AllowRead)
+	}
+	for _, r := range []string{"/home", "/mnt", "/media", "/srv", "/run/user", given + "/**/.env", filepath.Join(p.Home, "inbox")} {
+		if !slices.Contains(sb.Filesystem.DenyRead, r) {
+			t.Errorf("her shell may read %s: %v", r, sb.Filesystem.DenyRead)
+		}
+	}
+	if !sb.Enabled || sb.AllowUnsandboxedCommands || !sb.FailIfUnavailable || len(sb.Network.AllowedDomains) != 0 {
+		t.Errorf("sandbox: %+v", sb)
+	}
+	for _, w := range []string{filepath.Join(p.Home, "memory"), filepath.Join(p.Home, "settings"), filepath.Join(p.Home, "journal"), p.State} {
+		if !slices.Contains(sb.Filesystem.DenyWrite, w) {
+			t.Errorf("her shell may write %s", w)
+		}
+	}
+	if w, err := Build(p, SettingsSpec{Role: WebReader, AllowedDomains: []string{"example.org"}}); err != nil || w.Sandbox.Network.AllowedDomains[0] != "example.org" ||
+		slices.Contains(w.Sandbox.Filesystem.DenyWrite, filepath.Join(p.Home, "memory")) || len(w.Sandbox.Filesystem.AllowRead) != 0 ||
+		slices.Contains(w.Sandbox.Filesystem.DenyRead, "/home") {
+		t.Errorf("a web reader: %+v %v", w.Sandbox, err)
 	}
 }

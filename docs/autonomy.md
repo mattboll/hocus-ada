@@ -74,6 +74,10 @@ from working:
   person gave her for writing (`settings/access.json`, a folder's `"write": true`), reads as her
   file tools do (secrets left out), **network closed**: a shell with network would be an exit no
   card can show. `allowUnsandboxedCommands: false`, `failIfUnavailable: true`. **[guaranteed]**
+  **Built (#21)**, writing her folder only until #23, never her memory; none of the person's
+  credentials in its environment. The sandbox closes what a command may read but cannot say what
+  it read, so each command marks her, and what it wrote in her folder is outside content when
+  read (security § 9 has what was checked, and a flaw of Claude Code's scrub, avoided).
 - **The person's commands.** A list of commands the person named
   (`settings/commands.json`: `{"weekly-report": {"run": ["~/bin/report.sh"], "args": {…}}}`), each
   run as written, outside the sandbox's network block, with the person's rights: they wrote it.

@@ -116,7 +116,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I20 | Your journal keeps everything said between you and her, word for word, without relying on the model. | [guaranteed] |
 | I21 | No run can modify the engine. | [guaranteed] |
 | I22 | A keep call is checked argument by argument; a call its rule does not cover is an exit. | [guaranteed] |
-| I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, writing only her folder and the folders given for writing. | [guaranteed], to build |
+| I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, without your credentials; it reads what her file tools read and writes her folder, never her memory nor her rules (the folders given for writing come with #23); each of its commands marks her. | [guaranteed] |
 | I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text; one you said reaches the network marks her, and takes no argument once she is marked. | [guaranteed] |
 | I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed], to build |
 
@@ -156,8 +156,13 @@ and every tool of a server that is not hers, are refused by name. Everything els
 a tool not classified or new, is decided by the hook (§ 3.5), which refuses outright a server of the
 web family (I1). **[guaranteed]**
 
-Her built-in tools are `Read`, `Grep`, `Glob`, `Edit` and `Write`: no shell (autonomy: a sandboxed
-shell, network closed, #21), no web. Your files:
+Her built-in tools are `Read`, `Grep`, `Glob`, `Edit` and `Write`, and a shell (`Bash`, #21) in
+Claude Code's sandbox: no network, none of your credentials in its environment, reading what her
+file tools read (her folder, the folders you gave her, what looks like a secret left out; the rest
+of `/home`, `/mnt`, `/media`, `/srv` closed to it), writing her folder but neither her memory nor
+her rules. The sandbox cannot tell what a command reads, so each command marks her, and what the
+shell wrote in her folder, out of what the engine keeps there, is outside content when read
+(I23). No web. Your files:
 the folders you gave her, which she may read, search and list, never write. They are in
 `settings/access.json` (`{"folders": {"~/work": {}, …}}`), written by the engine on your click,
 like any right: she proposes a folder (`kind: access`) when you ask her to read something in it,
@@ -207,7 +212,8 @@ A run is **touched** from its first call that reads outside content: anything bu
 your journal and the resources read as you (§ 9). That is a tool of one of your servers (unless the
 call names, in any of its arguments, the id of one of your resources read as you on that server), a
 file outside her folder, `memory/outside/` when it holds anything, a day of your journal with a
-marked entry, the result of a desk run. The engine holds the mark, not the model: its hook
+marked entry, a file of her folder her shell wrote (anything out of the engine's layout), a command
+of her shell, a named command that reaches the network (§ 3.11), the result of a desk run. The engine holds the mark, not the model: its hook
 (`assistant hook-mark`, `PreToolUse`) runs before each call, lets the first such call through and
 marks her session in the engine's state (`threads.json`, out of every run's reach). It fails closed:
 a call it cannot decide on is refused. **[guaranteed]**
