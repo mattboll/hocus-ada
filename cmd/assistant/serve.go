@@ -467,6 +467,9 @@ func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	s.Deposit = func(ctx context.Context, resource, file string, values map[string]string) error {
 		return deposit.New(p, c, post).Hers(ctx, th, resource, file, values)
 	}
+	s.Command = func(ctx context.Context, name string, args map[string]string) (string, error) {
+		return runCommand(ctx, p, c, th, name, args)
+	}
 	if err := s.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		return 1
 	}

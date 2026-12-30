@@ -332,7 +332,7 @@ func TestTheOperatorHasHerToolsOnly(t *testing.T) {
 			}
 		}
 		for _, a := range allow {
-			if strings.HasPrefix(a, "mcp__") && a != operator.ReadTool && a != operator.ProposeTool && a != operator.AgentTool && a != operator.DeskTool && a != operator.DepositTool {
+			if strings.HasPrefix(a, "mcp__") && a != operator.ReadTool && a != operator.ProposeTool && a != operator.AgentTool && a != operator.DeskTool && a != operator.DepositTool && a != operator.CommandTool {
 				t.Errorf("allowed: %s", a)
 			}
 		}

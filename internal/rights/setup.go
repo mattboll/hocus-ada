@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mattboll/hocus-ada/internal/command"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/say"
@@ -30,16 +31,6 @@ const (
 // reservedServers are the engine's own servers in her run: a server of hers by one of these names
 // would never be loaded.
 var reservedServers = []string{"assistant", "assistant-ask"}
-
-// shells run whatever their arguments say: a server is a program, never a shell's command line.
-var shells = []string{"sh", "bash", "zsh", "dash", "fish", "ksh", "mksh", "csh", "tcsh", "env", "sudo", "doas", "su", "pkexec", "xargs"}
-
-// interpreters run code given inline with one of inlineFlags: a server is a program or a script
-// file, never code written in its arguments.
-var (
-	interpreters = []string{"python", "python3", "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "lua", "osascript"}
-	inlineFlags  = []string{"-c", "-e", "-E", "-r", "--eval", "--command", "--print", "-p"}
-)
 
 // serverEntry is a server of mcp.json as she proposes it: the command the engine starts, and its
 // arguments. No environment: a token never goes through her.
@@ -79,11 +70,10 @@ func (r *Rights) checkServer(p *Proposal) error {
 		}
 	}
 	base := filepath.Base(e.Command)
-	if slices.Contains(shells, base) {
+	if command.Shell(e.Command) {
 		return fmt.Errorf("%s is a shell: give the server's own program, not a command line", base)
 	}
-	if slices.ContainsFunc(interpreters, func(i string) bool { return base == i || strings.HasPrefix(base, i+".") }) &&
-		slices.ContainsFunc(e.Args, func(a string) bool { return slices.Contains(inlineFlags, a) }) {
+	if command.InlineCode(e.Command, e.Args) {
 		return fmt.Errorf("%s with code in its arguments: give the server's script or package, not code", base)
 	}
 	if filepath.IsAbs(e.Command) {

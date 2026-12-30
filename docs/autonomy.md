@@ -81,6 +81,12 @@ from working:
   value, a path in a given folder), never free text. Its output is outside content. She proposes a
   command on a card the first time the person asks her to run it: one click, once. **[guaranteed]**
   for what runs; what the script does is its author's.
+  **Built (#24)**: `run_command(name, args)`; each placeholder is a whole argument (`{name}`), of
+  kind `value` (plain, never starting with `-`) or `path` (in her folder or a given folder); no
+  shell, no code in the arguments; 5 minutes, 64 KiB of output; each run in the outside journal.
+  Its output marks her only when the person said it reaches the network (`"network": true`, on
+  the card), and once marked such a command runs only without arguments: an argument would be a
+  way out.
 - **The desktop, herself.** The desk run (§ 3.10) becomes her own calls of the desktop server, on
   any message of the person's, not only their literal words. What she types or clicks in an
   application can send (a mail client's send button): the engine does not see it. The desktop
@@ -169,8 +175,8 @@ In this order:
 
 ## 9. Open questions
 
-- The shell's sandbox and the person's commands: should a named command's output mark her, like a
-  mail, or only when it fetched from the network?
+- ~~Should a named command's output mark her?~~ Decided (#24): only when the person says it
+  reaches the network, on its card.
 - Which applications the desktop marks by default, and who keeps that list: the desktop, or her
   configuration?
 - Undo for the shell: snapshots of the writable folders cost space; a size limit, and what is said

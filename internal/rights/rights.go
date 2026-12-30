@@ -21,6 +21,7 @@ import (
 
 	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/browser"
+	"github.com/mattboll/hocus-ada/internal/command"
 	"github.com/mattboll/hocus-ada/internal/designate"
 	"github.com/mattboll/hocus-ada/internal/destination"
 	"github.com/mattboll/hocus-ada/internal/door"
@@ -53,6 +54,7 @@ const (
 	Access      Kind = "access"      // settings/access.json, one folder she reads (#108)
 	Server      Kind = "server"      // mcp.json, one server (#19)
 	Desktop     Kind = "desktop"     // config.json, the desktop section (#19)
+	Command     Kind = "command"     // settings/commands.json, one of the person's commands (#24)
 )
 
 // State is where a proposal stands, as the operator learns it: closed, nothing free.
@@ -157,6 +159,8 @@ func (r *Rights) File(p Proposal) string {
 		return filepath.Join(r.Paths.Home, mcpFile)
 	case Desktop:
 		return filepath.Join(r.Paths.Home, configFile)
+	case Command:
+		return filepath.Join(r.Paths.Home, command.File)
 	case Skill:
 		return reader.SkillPath(r.Paths.Home, p.Name)
 	case List:
@@ -430,8 +434,10 @@ func (r *Rights) check(p *Proposal) error {
 		return r.checkServer(p)
 	case Desktop:
 		return r.checkDesktop(p)
+	case Command:
+		return r.checkCommand(p)
 	default:
-		return fmt.Errorf("a proposal is a skill, a list item, the style, a server's tools, a resource, a designation, a sender, a project, a destination, a folder (access), a server (server) or the desktop (desktop), not %q", p.Kind)
+		return fmt.Errorf("a proposal is a skill, a list item, the style, a server's tools, a resource, a designation, a sender, a project, a destination, a folder (access), a server (server), the desktop (desktop) or a command (command), not %q", p.Kind)
 	}
 	return nil
 }
@@ -595,6 +601,13 @@ func (r *Rights) headline(p Proposal) string {
 		return say.Say(lang, "propose_server", p.Name)
 	case Desktop:
 		return say.Say(lang, "propose_desktop", p.Name)
+	case Command:
+		if cs, err := command.Parse([]byte(p.Before)); err == nil {
+			if _, had := cs[p.Name]; had {
+				return say.Say(lang, "propose_command_change", p.Name)
+			}
+		}
+		return say.Say(lang, "propose_command", p.Name)
 	}
 	return say.Say(lang, "propose_style")
 }
@@ -662,6 +675,14 @@ func (r *Rights) after(p Proposal) string {
 			return p.Before
 		}
 		return s
+	}
+	if p.Kind == Command {
+		cs, err := command.Parse([]byte(p.Before))
+		if err != nil {
+			return p.Before
+		}
+		c, _ := command.ParseOne(p.Content)
+		return cs.With(p.Name, c).Text()
 	}
 	if p.Kind == Project {
 		ps, err := project.Parse([]byte(p.Before))

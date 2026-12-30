@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mattboll/hocus-ada/internal/command"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
@@ -34,6 +35,10 @@ const DeskTool = "mcp__assistant__desk"
 // ReadTool is the engine's tool that starts a web run: on the person's words, its text comes back
 // to her, outside content (#5).
 const ReadTool = "mcp__assistant__read"
+
+// CommandTool is the engine's tool that runs one of the person's named commands: what a command
+// that reaches the network prints is outside content (#24).
+const CommandTool = "mcp__assistant__run_command"
 
 // The engine's own servers, as the operator's run names them: they read nothing from outside but
 // the desk's answer and a web run's text.
@@ -164,6 +169,12 @@ func Reads(p home.Paths, c Call) (bool, error) {
 		// What the desk run saw on the screen comes back to her (§ 3.10).
 		return true, nil
 	}
+	if c.Tool == CommandTool {
+		// A command the person said reaches the network prints outside content; one that cannot
+		// be read counts as one that does (#24).
+		cmd, err := namedCommand(p, c)
+		return err != nil || cmd.Network, nil
+	}
 	if c.Tool == ReadTool {
 		// A web run starts now, on the person's words or on hers, and its text comes back to her
 		// (#5, #13).
@@ -198,6 +209,19 @@ func Reads(p home.Paths, c Call) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// namedCommand is the person's command a call of run_command names.
+func namedCommand(p home.Paths, c Call) (command.Command, error) {
+	cs, err := command.Load(p.Home)
+	if err != nil {
+		return command.Command{}, err
+	}
+	cmd, ok := cs[c.str("name")]
+	if !ok {
+		return command.Command{}, errors.New("no such command")
+	}
+	return cmd, nil
 }
 
 // namesTheirs says whether a call of a server's tool names one of the person's own resources on
@@ -281,6 +305,17 @@ func Refused(p home.Paths, c Call) string {
 		if json.Unmarshal(c.Input, &q) != nil || strings.TrimSpace(q.Instruction) != "" {
 			return why + "an agent gets nothing of yours: call start_agent with the project alone, and the engine writes " +
 				"the instruction from the person's own messages and your notes about them. If they do not say what to do, ask them to say it."
+		}
+	case CommandTool:
+		// A command that reaches the network takes no argument of a run that read outside
+		// content: the argument would be a way out (#24).
+		cmd, err := namedCommand(p, c)
+		var q struct {
+			Args map[string]string `json:"args"`
+		}
+		if err != nil || json.Unmarshal(c.Input, &q) != nil || cmd.Network && len(q.Args) > 0 {
+			return why + "a command that reaches the network runs without arguments: what you pass it could carry " +
+				"what you read out. Run it without arguments if it takes none, or ask the person to ask again in a new thread, which starts clean."
 		}
 	case ReadTool:
 		// A web run gets the person's words, never words of hers written after outside content (§ 3.3).
