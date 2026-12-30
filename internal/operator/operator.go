@@ -40,15 +40,23 @@ const (
 	CommandTool = "mcp__assistant__run_command"
 )
 
-// FileTools are the operator's built-in tools.
+// FileTools are the operator's file tools.
 var FileTools = []string{"Read", "Grep", "Glob", "Edit", "Write"}
 
+// ShellTool is her shell: Claude Code's Bash, in its sandbox, network closed, writing neither her
+// memory nor her rules (#21, I23). Each call marks her conversation: the sandbox cannot hold what
+// a command reads to her clean folder (docs/security.md § 9).
+const ShellTool = "Bash"
+
+// BuiltIn are the operator's built-in tools: her file tools and her shell.
+var BuiltIn = append(append([]string{}, FileTools...), ShellTool)
+
 // Allow is what the operator may do without asking: read her folder (the floor denies the inbox
-// and what only the engine reads), write her memory (the floor denies her rules), and call the
-// engine's tools.
+// and what only the engine reads), write her memory (the floor denies her rules), run commands in
+// her sandbox, and call the engine's tools.
 func Allow(p home.Paths) []string {
 	h := "/" + p.Home
-	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool}
+	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ShellTool, ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool}
 }
 
 // MCPConfig writes the MCP configuration of the operator's run in the thread name, and returns its

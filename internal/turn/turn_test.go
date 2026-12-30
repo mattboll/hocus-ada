@@ -322,7 +322,7 @@ func TestTheOperatorHasHerToolsOnly(t *testing.T) {
 		}
 		calls := f.Calls(t)
 		c := calls[len(calls)-1]
-		if tools, _ := c.Flag("--tools"); tools != "Read,Grep,Glob,Edit,Write" {
+		if tools, _ := c.Flag("--tools"); tools != "Read,Grep,Glob,Edit,Write,Bash" {
 			t.Errorf("built-in tools: %q", tools)
 		}
 		var allow []string

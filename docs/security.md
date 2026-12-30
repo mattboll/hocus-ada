@@ -71,8 +71,8 @@ writes apart, and gives no words of its own to the web or to an agent.
   commit is refused (I17). **[guaranteed]** for what goes through the engine; see § 6 for the
   browser, where it is harder.
 - **The open web is never in a run that holds your data** (I1). Her run loads no server of the web
-  family, no `WebFetch`, `WebSearch` or browser, and no shell with network (autonomy, #21: a
-  sandboxed shell, network closed). The web is read by **web runs**,
+  family, no `WebFetch`, `WebSearch` or browser, and no shell with network: her shell (#21) is
+  sandboxed, network closed. The web is read by **web runs**,
   which hold no file, memory or mail, and receive only their brief: your message as you wrote it, a
   topic you approved, a brief of hers from a conversation that read no outside content, or, once
   it has, a brief written from your own messages by a run that has no tool and sees nothing else
@@ -162,8 +162,8 @@ set it.
 - **Denied by role**:
   - `Agent` (sub-agents) to every run except web runs (I11). A web run's sub-agents have its
     rights only: the engine bounds the run's tools, and a sub-agent cannot have more;
-  - for her, the shell (autonomy: allowed in the sandbox, network closed, #21) and every tool of
-    the web (I1); a commit tool and every tool of a server that
+  - for her, the shell's network, your credentials in its environment and every place of yours
+    her file tools do not read (#21, I23), and every tool of the web (I1); a commit tool and every tool of a server that
     is not hers, by name; her `inbox/`, reading included;
   - for web runs, every tool that acts or sends, and every file tool; for the watch, the network;
   - for an agent: her whole folder and the engine's state, reading included; your credentials
@@ -231,6 +231,14 @@ Claude Code's sandbox (bubblewrap on Linux) confines the shell commands she runs
 - **network** closed for a run that holds your data; for the others, only what their role needs;
 - **no fallback** outside the sandbox: `allowUnsandboxedCommands: false`;
 - **no start** if the sandbox cannot be enabled: `failIfUnavailable: true`.
+
+For her own shell (#21, I23), more: it reads only what her file tools read (`/home`, `/root`,
+`/mnt`, `/media`, `/srv`, `/var/mail` and `/run/user` closed, her folder and the folders you gave
+her opened again with `allowRead`, the files left out of them closed again); it never writes her
+memory (`denyWrite`), her file tools do; her run's environment holds none of your credentials but
+her Claude Code login, which the engine takes out itself (§ 9: not with Claude Code's own scrub).
+`/tmp` stays readable: Claude Code's temporary folder is there. Each command marks her (§ 3.2 of
+the architecture): the sandbox says what a command may read, not what it read.
 
 Its limit, written in the documentation: it covers only shell commands. File tools follow the
 permissions above. MCP servers and hooks run outside the sandbox: they must be chosen with care
@@ -415,6 +423,25 @@ These are short tests, to be done at the start of the MVP.
 - In a folder not yet trusted, Claude Code ignores the project's `allow` rules, not the `deny` or
   `ask` rules: an untrusted folder is more restricted, not less.
 - The browser: postponed to the browser's step.
+
+**Results (2026-12-30, Claude Code 2.1.354), her shell** (`TestRealHerShell`, and probes by hand
+in folders of the home folder, since the test's folders are in `/tmp`):
+
+- With her settings, a command writes `work/` in her folder; it is refused her memory, a file of
+  the home folder, the network (`deny network-outbound`), a file the floor protects, a `.env` of a
+  folder given to her (read through `python3`, so that only the sandbox stands in the way, not
+  the permission rules' reading of the command line) and a file of the home folder; it reads a
+  folder given to her; a credential of the environment is not in its environment. Her `Write`
+  still writes her memory: `denyWrite` binds the shell only. Passed.
+- `denyRead` on a folder and `allowRead` on one inside it: the inside is read, its siblings are
+  not, a `denyRead` inside it wins, a glob (`/folder/**/.env`) works. Passed.
+- **Flaw found**: with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, Claude Code's own way of taking
+  credentials out of what it starts, the sandbox let a command write anywhere in the home folder,
+  while the same settings without it refused it (checked twice, alone). The engine does not use
+  it: it takes the credentials out of her run's environment itself. An `allowRead` seemed to
+  open a sibling folder too: that was the same variable.
+- A Unix socket cannot be opened from the sandbox (`AF_UNIX`: operation not permitted): the
+  desktop's or the doors' sockets are out of a command's reach.
 
 **Results (2026-12-06, Claude Code 2.1.337), her servers** (`TestRealServerToolDenied`,
 `TestRealAnnounced`):

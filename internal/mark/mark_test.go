@@ -248,3 +248,29 @@ func TestNamedCommands(t *testing.T) {
 		}
 	}
 }
+
+// Her shell marks her at each call: the sandbox cannot hold what a command reads to her clean
+// folder. What it wrote in her folder, out of her layout, is outside content when read (I23).
+func TestWhatHerShellWrote(t *testing.T) {
+	p := folder(t)
+	if !reads(t, p, call(p, "Bash", map[string]any{"command": "ls"})) {
+		t.Error("a shell command did not mark her")
+	}
+	you := filepath.Join(p.Home, "memory/notes/you.md")
+	work := filepath.Join(p.Home, "work", "table.csv")
+	os.MkdirAll(filepath.Dir(work), 0o700)
+	os.WriteFile(work, []byte("a,b\n"), 0o600)
+	loose := filepath.Join(p.Home, "out.txt")
+	os.WriteFile(loose, []byte("x\n"), 0o600)
+	for path, want := range map[string]bool{you: false, work: true, loose: true, filepath.Join(p.Home, "work"): true} {
+		if got := reads(t, p, call(p, "Read", map[string]any{"file_path": path})); got != want {
+			t.Errorf("reading %s marks her: %v, want %v", path, got, want)
+		}
+	}
+	if !reads(t, p, call(p, "Grep", map[string]any{"pattern": "a", "path": p.Home})) {
+		t.Error("searching her whole folder, the shell's files included, did not mark her")
+	}
+	if reads(t, p, call(p, "Grep", map[string]any{"pattern": "a", "path": filepath.Join(p.Home, "memory")})) {
+		t.Error("searching her memory marked her")
+	}
+}

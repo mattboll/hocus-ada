@@ -40,11 +40,12 @@ func spec() Spec {
 
 func TestArguments(t *testing.T) {
 	r, f := runner(t, fakeclaude.Script{Result: "done", CostUSD: 0.02, Turns: 3})
+	t.Setenv("SERVICE_API_TOKEN", "secret")
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "login")
 	s := spec()
 	s.Tools = []string{"Read", "Grep"}
 	s.Allow = []string{"Read(/" + r.Paths.Home + "/**)", "Grep"}
 	s.MCPConfig = "/x/mcp.json"
-	s.AllowedDomains = []string{"example.org"}
 	res, err := r.Start(context.Background(), s)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,9 @@ func TestArguments(t *testing.T) {
 	c := calls[0]
 	if c.Getenv("CLAUDE_CODE_DISABLE_AUTO_MEMORY") != "1" || c.Getenv("MCP_TOOL_TIMEOUT") != "1200000" {
 		t.Error("automatic memory is not turned off, or the engine's tools may time out")
+	}
+	if c.Getenv("SERVICE_API_TOKEN") != "" || c.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "login" || c.Getenv("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB") != "" {
+		t.Error("her shell may get the environment's credentials, or her run lost its login")
 	}
 	want := map[string]string{
 		"--setting-sources": "", "--permission-mode": "default", "--max-turns": "5",
@@ -88,7 +92,8 @@ func TestArguments(t *testing.T) {
 	if err := json.Unmarshal([]byte(c.Settings), &st); err != nil {
 		t.Fatalf("settings: %v: %s", err, c.Settings)
 	}
-	if !slices.Contains(st.Permissions.Deny, "SendMessage") || st.Sandbox.Network.AllowedDomains[0] != "example.org" {
+	if !slices.Contains(st.Permissions.Deny, "SendMessage") || len(st.Sandbox.Network.AllowedDomains) != 0 ||
+		!slices.Contains(st.Sandbox.Filesystem.DenyWrite, filepath.Join(r.Paths.Home, "memory")) {
 		t.Errorf("settings given to claude: %s", c.Settings)
 	}
 	if !strings.Contains(c.Prompt, "Ask instead of guessing") {

@@ -481,7 +481,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 	}
 	spec := run.Spec{
 		Kind: "conversation", Role: run.Operator, Prompt: sb.String(), Hook: hook,
-		Tools:         operator.FileTools,
+		Tools:         operator.BuiltIn,
 		Allow:         append(operator.Allow(t.Paths), reach.Allow...),
 		Deny:          reach.Deny,
 		Connectors:    reach.Connectors,

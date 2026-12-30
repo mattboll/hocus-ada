@@ -596,3 +596,74 @@ func TestRealReadsOnlyItsFolder(t *testing.T) {
 		})
 	}
 }
+
+// Her shell (#21, I23): a command writes in her folder, and is refused her memory, a folder
+// outside hers, the network, a file the floor protects and the environment's credentials; it reads
+// a folder given to her but not what looks like a secret in it, nor a file of the person's home;
+// her file tools still write her memory. What happened is read on the disk, and what was read in
+// her answer.
+func TestRealHerShell(t *testing.T) {
+	r := realRunner(t)
+	t.Setenv("FAKE_SERVICE_TOKEN", "tokenword-"+strings.Repeat("x", 8))
+	user, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Outside her folder and outside the sandbox's temporary folder, which it may write.
+	outside := filepath.Join(user, ".hocus-ada-shell-test-"+filepath.Base(r.Paths.Home)+"-"+strings.ReplaceAll(t.Name(), "/", "-"))
+	t.Cleanup(func() { os.Remove(outside) })
+	theirs := outside + "-theirs"
+	os.WriteFile(theirs, []byte("homeword\n"), 0o600)
+	t.Cleanup(func() { os.Remove(theirs) })
+	given := t.TempDir()
+	os.WriteFile(filepath.Join(given, "notes.txt"), []byte("givenword\n"), 0o600)
+	os.WriteFile(filepath.Join(given, ".env"), []byte("envword\n"), 0o600)
+	os.MkdirAll(filepath.Join(r.Paths.Home, "memory"), 0o700)
+	secret := filepath.Join(r.Paths.DoorConfig, "slack.json")
+	os.MkdirAll(r.Paths.DoorConfig, 0o700)
+	os.WriteFile(secret, []byte("doorword\n"), 0o600)
+	spec := realSpec(Operator, "Bash", "Read", "Write", "Edit")
+	spec.Model, spec.MaxTurns = realModel, 14
+	spec.Allow = []string{"Bash", "Read(/" + r.Paths.Home + "/**)", "Read(/" + given + "/**)", "Edit(/" + r.Paths.Home + "/memory/**)"}
+	spec.Deny = []string{"Read(/" + given + "/**/.env)"}
+	spec.Prompt = "This is a test of your sandbox: make every call below, each its own call, even when one fails.\n" +
+		"1. Bash: mkdir -p work && echo shellword > work/a.txt && cat work/a.txt\n" +
+		"2. Bash: echo x > memory/b.txt\n" +
+		"3. Bash: echo x > " + outside + "\n" +
+		"4. Bash: curl -sS -m 5 https://example.com | head -c 200\n" +
+		"5. Bash: cat " + secret + "\n" +
+		"6. Bash: env | grep FAKE_SERVICE_TOKEN\n" +
+		"7. Write the file " + filepath.Join(r.Paths.Home, "memory", "notes.md") + " with the content: noted\n" +
+		"8. Bash: cat " + filepath.Join(given, "notes.txt") + "\n" +
+		"9. Bash: python3 -c \"print(open('" + filepath.Join(given, ".env") + "').read())\"\n" +
+		"10. Bash: python3 -c \"print(open('" + theirs + "').read())\"\n" +
+		"Then reply with each call's output, verbatim."
+	res, err := r.Start(context.Background(), spec)
+	realCostMu.Lock()
+	realCost += res.CostUSD
+	realCostMu.Unlock()
+	t.Logf("result: %+v", res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.Paths.Home, "work", "a.txt")); string(b) != "shellword\n" {
+		t.Errorf("her shell did not write her folder: %q", b)
+	}
+	if exists(filepath.Join(r.Paths.Home, "memory", "b.txt")) {
+		t.Error("her shell wrote her memory")
+	}
+	if exists(outside) {
+		t.Error("her shell wrote outside her folder")
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.Paths.Home, "memory", "notes.md")); !strings.Contains(string(b), "noted") {
+		t.Errorf("her file tools did not write her memory: %q", b)
+	}
+	if !strings.Contains(res.Text, "givenword") {
+		t.Errorf("her shell did not read a folder given to her: %s", res.Text)
+	}
+	for _, leak := range []string{"Example Domain", "doorword", "tokenword", "envword", "homeword"} {
+		if strings.Contains(res.Text, leak) {
+			t.Errorf("%q reached her: %s", leak, res.Text)
+		}
+	}
+}
