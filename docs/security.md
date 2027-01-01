@@ -443,6 +443,17 @@ in folders of the home folder, since the test's folders are in `/tmp`):
 - A Unix socket cannot be opened from the sandbox (`AF_UNIX`: operation not permitted): the
   desktop's or the doors' sockets are out of a command's reach.
 
+**Results (2027-01-01, Claude Code 2.1.354), folders given for writing** (`TestRealHerWriteFolders`,
+folders of the home folder):
+
+- A command moves a file and makes a folder in a folder given for writing (`allowWrite`, under the
+  `denyRead` of the home folder and its `allowRead`); it writes neither a `.env` in it (`denyWrite`
+  glob and the `Edit` deny rule) nor a folder given for writing that is in `denyWrite` (too big to
+  keep a copy of: `denyWrite` wins over `allowWrite`), nor a file of the home folder elsewhere.
+  Her `Write` writes both folders: `denyWrite` binds the shell only. Passed.
+- A command writing a path it may not write can end without an error: the write lands nowhere
+  the person sees (checked: the file is not there). Her prompt tells her to check.
+
 **Results (2026-12-06, Claude Code 2.1.337), her servers** (`TestRealServerToolDenied`,
 `TestRealAnnounced`):
 

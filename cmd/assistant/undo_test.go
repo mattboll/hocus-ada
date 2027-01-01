@@ -149,3 +149,55 @@ func TestAFolderTooBigRefusesTheShell(t *testing.T) {
 		t.Fatalf("%d %s", code, e)
 	}
 }
+
+// A folder given for writing is written by a clean and by a marked conversation, another never,
+// and undo covers it (#23).
+func TestAFolderGivenForWriting(t *testing.T) {
+	dir, p, _ := answerFolder(t)
+	given, _ := filepath.EvalSymlinks(t.TempDir())
+	other, _ := filepath.EvalSymlinks(t.TempDir())
+	giveForWriting(t, p.Home, given)
+	defer func() { stdin = os.Stdin }()
+	store := thread.OpenStore(p.State)
+	sess, _, _ := store.OperatorSession("general", time.Now(), t.TempDir())
+	turn := undo.NewTurn(time.Now())
+	n := 0
+	write := func(path string) (int, string) {
+		n++
+		b, _ := json.Marshal(map[string]any{"tool_name": "Write", "tool_use_id": "toolu_" + string(rune('a'+n)),
+			"tool_input": map[string]any{"file_path": path, "content": "x"}})
+		stdin = strings.NewReader(string(b))
+		code, _, e := call("hook-mark", dir, "operator", "general", sess.ID, turn)
+		if code == 0 {
+			os.WriteFile(path, []byte("x"), 0o644)
+			stdin = strings.NewReader(string(b))
+			call("hook-after", dir, "general", sess.ID, turn)
+		}
+		return code, e
+	}
+	if code, e := write(filepath.Join(given, "clean.md")); code != 0 {
+		t.Fatalf("clean: %d %s", code, e)
+	}
+	if code, _ := write(filepath.Join(other, "x.md")); code != 2 {
+		t.Fatal("another folder written")
+	}
+	store.Touch("general", sess.ID, time.Now())
+	if code, e := write(filepath.Join(given, "marked.md")); code != 0 {
+		t.Fatalf("marked: %d %s", code, e)
+	}
+	if code, _ := write(filepath.Join(p.Home, "memory", "notes.md")); code != 2 {
+		t.Fatal("a marked conversation wrote her memory")
+	}
+	if code, _ := write(filepath.Join(given, ".env")); code != 2 {
+		t.Fatal("a file that looks like a secret written")
+	}
+	code, out, _ := call("undo", turn, dir)
+	if code != 0 || !strings.Contains(out, filepath.Join(given, "clean.md")) || !strings.Contains(out, filepath.Join(given, "marked.md")) {
+		t.Fatalf("undo: %d %s", code, out)
+	}
+	for _, name := range []string{"clean.md", "marked.md"} {
+		if _, err := os.Stat(filepath.Join(given, name)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there", name)
+		}
+	}
+}

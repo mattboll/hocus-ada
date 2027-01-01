@@ -46,6 +46,19 @@ func TestAFolderToRead(t *testing.T) {
 		!strings.Contains(post.Text, "Left out, one file that looks like a secret: \n.env\n") {
 		t.Errorf("give back:\n%s\n%s", post.Headline, post.Text)
 	}
+	// For writing too: said on the card, kept on yes (#23).
+	p, err = r.Propose(bike, Proposal{Kind: Access, Name: dir, Content: `{"include": ["keys/deploy.pem"], "write": true}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post = (*posts)[len(*posts)-1]
+	contains(t, post.Headline+"\n"+post.Text, []string{"Write in the folder " + dir, "write, move, rename and delete", "30 days"}, []string{"never write"})
+	if ok, err := r.Decide(p.ID, "yes"); !ok || err != nil {
+		t.Fatalf("yes: %v %v", ok, err)
+	}
+	if a, err := access.Load(r.Paths.Home); err != nil || !a.Folders[dir].Write {
+		t.Fatalf("access.json: %+v %v", a, err)
+	}
 	// What is refused, and said why.
 	for name, why := range map[string]string{
 		r.Paths.Home:                             "does not give",

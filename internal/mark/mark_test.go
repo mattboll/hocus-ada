@@ -180,12 +180,29 @@ func TestWhatAMarkedRunMayNotDo(t *testing.T) {
 		{call(p, "mcp__assistant__propose", map[string]any{"kind": "style"}), false},
 		{call(p, "Read", map[string]any{"file_path": filepath.Join(p.Home, "memory/notes/you.md")}), false},
 	} {
-		why := Refused(p, tc.c)
+		why := Refused(p, tc.c, nil)
 		if (why != "") != tc.refused {
 			t.Errorf("%s %s: %q", tc.c.Tool, tc.c.Input, why)
 		}
 		if why != "" && !strings.Contains(why, "read outside content") {
 			t.Errorf("why: %q", why)
+		}
+	}
+	// A folder given for writing is written at any mark; her memory, a folder under it, is not
+	// (I8, #23).
+	given := t.TempDir()
+	for _, tc := range []struct {
+		c       Call
+		refused bool
+	}{
+		{call(p, "Write", map[string]any{"file_path": filepath.Join(given, "report.md")}), false},
+		{call(p, "Edit", map[string]any{"file_path": filepath.Join(given, "a/b.txt")}), false},
+		{call(p, "Write", map[string]any{"file_path": "/tmp/elsewhere.sh"}), true},
+		{call(p, "Write", map[string]any{"file_path": filepath.Join(p.Home, "memory/notes/you.md")}), true},
+	} {
+		writes := []string{given, p.Home}
+		if why := Refused(p, tc.c, writes); (why != "") != tc.refused {
+			t.Errorf("writes %s %s: %q", tc.c.Tool, tc.c.Input, why)
 		}
 	}
 }
@@ -251,7 +268,7 @@ func TestNamedCommands(t *testing.T) {
 		if c.args != nil {
 			in["args"] = c.args
 		}
-		if why := Refused(p, call(p, CommandTool, in)); (why != "") != c.refused {
+		if why := Refused(p, call(p, CommandTool, in), nil); (why != "") != c.refused {
 			t.Errorf("%s %v once marked: %q, want refused %v", c.name, c.args, why, c.refused)
 		}
 	}

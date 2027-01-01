@@ -807,6 +807,22 @@ func (s *Store) ShellFolders(turn string) ([]string, error) {
 	return out, json.Unmarshal(b, &out)
 }
 
+// Once says whether something is said for the first time: a folder too big for her shell is told
+// to the person once, not at every turn.
+func (s *Store) Once(what string) bool {
+	h := sha256.Sum256([]byte(what))
+	path := filepath.Join(s.dir, "said", hex.EncodeToString(h[:12]))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return false
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
+}
+
 // Forget drops the copies of the folders not given for writing any more: their last look, and
 // what only it kept.
 func (s *Store) Forget(folders []string) error {

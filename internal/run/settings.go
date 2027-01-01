@@ -117,6 +117,9 @@ type Filesystem struct {
 	// AllowRead opens again, for reading, a folder under one DenyRead closes; DenyRead inside it
 	// still wins.
 	AllowRead []string `json:"allowRead,omitempty"`
+	// AllowWrite opens, for writing, a folder besides the working folder: her shell's folders given
+	// for writing (#23).
+	AllowWrite []string `json:"allowWrite,omitempty"`
 }
 
 type Network struct {
@@ -225,6 +228,9 @@ type SettingsSpec struct {
 	// After is a command run after each call of her file tools and her shell: it records what
 	// they changed outside her folder, to be taken back (#22). The operator's only.
 	After string
+	// ShellNoWrite are folders given for writing her shell does not write: too big for the engine
+	// to keep a copy of before each command (#22). Her file tools still write them.
+	ShellNoWrite []string
 }
 
 // Build makes the settings of a run. It refuses an allow rule that touches what the floor
@@ -254,7 +260,10 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 		// Her shell has no network: a command that reached it would be an exit no card shows (I23).
 		return Settings{}, errors.New("her run has no network: her shell's is closed")
 	}
-	var denyRead, denyWrite, allowRead []string
+	var denyRead, denyWrite, allowRead, allowWrite []string
+	if len(s.ShellNoWrite) > 0 && s.Role != Operator {
+		return Settings{}, errors.New("only her shell writes the folders given for writing")
+	}
 	if s.Role == Operator {
 		// Her shell writes in her folder, never her memory: what a command read could reach her
 		// clean notes, and the hook does not see what it writes (I23). Her file tools write it,
@@ -263,6 +272,9 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 		// It reads what her file tools read: her folder and the folders given to her, what looks
 		// like a secret in them left out; the rest of the people's folders is closed to it.
 		denyRead, allowRead = shellReads(s)
+		// It writes the folders given for writing her file tools write, but those too big to keep
+		// a copy of, and never what looks like a secret in them (#23).
+		allowWrite, denyWrite = shellWrites(p, s, denyWrite)
 	}
 	for _, g := range f.NoRead {
 		deny = append(deny, rule("Read", g), rule("Edit", g))
@@ -308,7 +320,7 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 			AutoAllowBashIfSandboxed: s.Role != Agent,
 			AllowUnsandboxedCommands: false,
 			FailIfUnavailable:        true,
-			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead, AllowRead: allowRead},
+			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead, AllowRead: allowRead, AllowWrite: allowWrite},
 			Network:                  Network{AllowedDomains: orEmpty(s.AllowedDomains)},
 		},
 	}, nil
@@ -339,6 +351,25 @@ func shellReads(s SettingsSpec) (deny, allow []string) {
 		}
 	}
 	return deny, allow
+}
+
+// shellWrites are, for her shell, the folders opened for writing, from her file tools' allow rules,
+// and those closed: the ones too big to keep a copy of, and what her file tools' deny rules keep
+// from writing.
+func shellWrites(p home.Paths, s SettingsSpec, deny []string) (allow, _ []string) {
+	for _, a := range s.Allow {
+		// Her folder is her shell's working folder already; her memory in it stays closed.
+		if path, ok := absoluteRule("Edit", a); ok && !within(path, p.Home) {
+			allow = append(allow, strings.TrimSuffix(path, "/**"))
+		}
+	}
+	deny = append(deny, s.ShellNoWrite...)
+	for _, d := range s.Deny {
+		if path, ok := absoluteRule("Edit", d); ok {
+			deny = append(deny, path)
+		}
+	}
+	return allow, deny
 }
 
 // absoluteRule is the absolute path of a permission rule of tool written on one ("Tool(//…)").

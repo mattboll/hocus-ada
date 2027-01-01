@@ -54,7 +54,7 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 	if hers {
 		// Outside her folder, she only reads the folders the person listed (§ 3.2).
 		given, _, _ := access.Of(p, c)
-		if why := mark.FileRefused(p, call, access.Paths(given)); why != "" {
+		if why := mark.FileRefused(p, call, access.Paths(given), access.Paths(access.Writable(given))); why != "" {
 			fmt.Fprintln(errOut, why)
 			return 2
 		}
@@ -120,7 +120,8 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 		touched = was
 	}
 	if touched {
-		if why := mark.Refused(p, call); why != "" {
+		given, _, _ := access.Of(p, c)
+		if why := mark.Refused(p, call, access.Paths(access.Writable(given))); why != "" {
 			fmt.Fprintln(errOut, why)
 			return 2
 		}

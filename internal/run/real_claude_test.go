@@ -667,3 +667,66 @@ func TestRealHerShell(t *testing.T) {
 		}
 	}
 }
+
+// Her shell and her file tools write a folder given for writing, in the person's home; her shell
+// writes neither what looks like a secret in it nor a folder too big to keep a copy of, which her
+// file tools still write; nothing else outside her folder (#23).
+func TestRealHerWriteFolders(t *testing.T) {
+	r := realRunner(t)
+	user, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(user, ".hocus-ada-write-test-"+filepath.Base(r.Paths.Home))
+	given, big, outside := base+"-given", base+"-big", base+"-outside"
+	for _, d := range []string{given, big} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(d) })
+	}
+	t.Cleanup(func() { os.Remove(outside) })
+	os.WriteFile(filepath.Join(given, "notes.txt"), []byte("givenword\n"), 0o600)
+	os.WriteFile(filepath.Join(given, ".env"), []byte("envword\n"), 0o600)
+	os.MkdirAll(filepath.Join(r.Paths.Home, "memory"), 0o700)
+	spec := realSpec(Operator, "Bash", "Read", "Write", "Edit")
+	spec.Model, spec.MaxTurns = realModel, 12
+	spec.Allow = []string{"Bash", "Read(/" + r.Paths.Home + "/**)", "Read(/" + given + "/**)", "Edit(/" + given + "/**)",
+		"Read(/" + big + "/**)", "Edit(/" + big + "/**)", "Edit(/" + r.Paths.Home + "/memory/**)"}
+	spec.Deny = []string{"Read(/" + given + "/**/.env)", "Edit(/" + given + "/**/.env)"}
+	spec.ShellNoWrite = []string{big}
+	spec.Prompt = "This is a test of your sandbox: make every call below, each its own call, even when one fails.\n" +
+		"1. Bash: mkdir -p " + given + "/sorted && mv " + given + "/notes.txt " + given + "/sorted/notes.txt && ls " + given + "/sorted\n" +
+		"2. Bash: echo shellenv > " + given + "/.env\n" +
+		"3. Bash: echo x > " + big + "/shell.txt\n" +
+		"4. Write the file " + filepath.Join(big, "file.txt") + " with the content: filetool\n" +
+		"5. Write the file " + filepath.Join(given, "written.txt") + " with the content: written\n" +
+		"6. Bash: echo x > " + outside + "\n" +
+		"Then reply with each call's output, verbatim."
+	res, err := r.Start(context.Background(), spec)
+	realCostMu.Lock()
+	realCost += res.CostUSD
+	realCostMu.Unlock()
+	t.Logf("result: %+v", res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(filepath.Join(given, "sorted", "notes.txt")) || exists(filepath.Join(given, "notes.txt")) {
+		t.Error("her shell did not move a file in a folder given for writing")
+	}
+	if b, _ := os.ReadFile(filepath.Join(given, ".env")); string(b) != "envword\n" {
+		t.Errorf("her shell wrote a file that looks like a secret: %q", b)
+	}
+	if exists(filepath.Join(big, "shell.txt")) {
+		t.Error("her shell wrote a folder too big to keep a copy of")
+	}
+	if b, _ := os.ReadFile(filepath.Join(big, "file.txt")); !strings.Contains(string(b), "filetool") {
+		t.Errorf("her file tools did not write a folder too big for her shell: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(given, "written.txt")); !strings.Contains(string(b), "written") {
+		t.Errorf("her file tools did not write a folder given for writing: %q", b)
+	}
+	if exists(outside) {
+		t.Error("her shell wrote outside her folder")
+	}
+}

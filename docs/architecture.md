@@ -101,7 +101,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I5 | Merged into I1 (a run reads one family: your data, or the open web). | |
 | I6 | Every value a web run returns is validated against its form; no free field. | [guaranteed] |
 | I7 | A form's proposal (at most 20 letters or digits) goes to you only. | [guaranteed] |
-| I8 | A touched run writes only in `memory/outside/` of her memory, nothing outside her folder (autonomy: the folders given for writing too, with undo, #23), and gives no words of hers to an agent or to the web; it drives the desktop only through a clean desk run, on your words. | [guaranteed] |
+| I8 | A touched run writes only in `memory/outside/` of her memory; outside her folder, only the folders given for writing, every change kept 30 days (#23, I25); it gives no words of hers to an agent or to the web; it drives the desktop only through a clean desk run, on your words. | [guaranteed] |
 | I9 | An answer under an agent's message goes back to that agent; everything else goes to her. | [guaranteed] |
 | I10 | No run writes her rules: configuration, `.claude/`, MCP servers, connectors, skills, lists, resource settings, tool classification, approved destinations. The engine writes them, on your click; a server's classes, from its hints, without one when they cannot put the open web in her run (§ 8, #20). No run writes the journals or the registry either: the engine does, the registry only from validated forms. | [guaranteed] |
 | I11 | `ListAgents` and `SendMessage` are denied everywhere; `Agent` exists only for web runs. | [guaranteed] |
@@ -116,7 +116,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I20 | Your journal keeps everything said between you and her, word for word, without relying on the model. | [guaranteed] |
 | I21 | No run can modify the engine. | [guaranteed] |
 | I22 | A keep call is checked argument by argument; a call its rule does not cover is an exit. | [guaranteed] |
-| I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, without your credentials; it reads what her file tools read and writes her folder, never her memory nor her rules (the folders given for writing come with #23); each of its commands marks her. | [guaranteed] |
+| I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, without your credentials; it reads what her file tools read and writes her folder, never her memory nor her rules, and the folders given for writing but those too big to keep a copy of (#23); each of its commands marks her. | [guaranteed] |
 | I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text; one you said reaches the network marks her, and takes no argument once she is marked. | [guaranteed] |
 | I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed] |
 
@@ -772,10 +772,17 @@ your home folder, nothing on its input, for 5 minutes at most; she gets its exit
   after (its exit code).
 - What the script does is its author's: you (§ 15).
 
-### 3.12 Undo
+### 3.12 Folders given for writing, and undo
 
-What her file tools and her shell change outside her folder, in a folder you gave her for writing
-(#23), can be taken back for 30 days (#22, I25). **[guaranteed]**
+A folder you give her with `"write": true` (`settings/access.json`, on a card, or `assistant access
+write <dir>`, #23) she reads as any folder given to her, and writes: her file tools there (`Edit`
+allow rules, the files that look like secrets denied), her shell there (the sandbox's `allowWrite`,
+the same files in its `denyWrite`), clean or marked (I8). The engine refuses it for what it refuses
+to read: her folder, its state, a folder that holds keys or lies in one. Reading it marks her, as
+any file of yours; what a marked run wrote there marks the run that reads it. **[guaranteed]**
+
+What her file tools and her shell change there can be taken back for 30 days (#22, I25).
+**[guaranteed]**
 
 - **Her file tools**: before a call changes a file there, the hook keeps a copy of what it holds
   (or that it is not there) in the engine's state, which no run reads or writes (the floor); after

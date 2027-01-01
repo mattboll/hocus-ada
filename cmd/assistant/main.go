@@ -39,7 +39,7 @@ func commands() []command {
 		{"hook-desk", "the check Claude Code runs before each call of a run that drives your desktop (not for people)", cmdHookDesk},
 		{"hook-exit", "the check Claude Code runs before the call you approved on a card (not for people)", cmdHookExit},
 		{"hook-after", "the record Claude Code runs after each call of her file tools and her shell (not for people)", cmdHookAfter},
-		{"access", "what she reads and where her agents work: assistant access [folder]; assistant access give <dir> [folder]; assistant access include <dir> <file> [folder]; assistant access remove <dir> [folder]", cmdAccess},
+		{"access", "what she reads and where her agents work: assistant access [folder]; assistant access give <dir> [folder]; assistant access write <dir> [folder]; assistant access include <dir> <file> [folder]; assistant access remove <dir> [folder]", cmdAccess},
 		{"rights", "the changes to her rules waiting for your answer: assistant rights [--json] [folder]; assistant rights show <id> [folder] (the exact difference); assistant rights yes|no <id> [folder]", cmdRights},
 		{"approve", "the approvals waiting for your answer: assistant approve [folder]; assistant approve yes|no <id> [folder]", cmdApprove},
 		{"browser", "her browser for missions: assistant browser [folder]; assistant browser login <url> [folder]; assistant browser check [folder]", cmdBrowser},

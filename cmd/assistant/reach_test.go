@@ -50,7 +50,7 @@ func TestTheMarkHookHoldsWhatSheReads(t *testing.T) {
 	if code, e := hook("Read", map[string]any{"file_path": filepath.Join(t.TempDir(), "x")}); code != 2 || !strings.Contains(e, "gave you") {
 		t.Errorf("elsewhere: %d %q", code, e)
 	}
-	if code, e := hook("Write", map[string]any{"file_path": filepath.Join(docs, "x")}); code != 2 || !strings.Contains(e, "write nothing") {
+	if code, e := hook("Write", map[string]any{"file_path": filepath.Join(docs, "x")}); code != 2 || !strings.Contains(e, "for writing") {
 		t.Errorf("write: %d %q", code, e)
 	}
 	if touched, _ := store.Touched("general", sess.ID); touched {
