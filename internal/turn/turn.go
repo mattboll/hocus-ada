@@ -469,6 +469,19 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 		c.Files = now.Files
 	}
 	reach, rerr := operator.ReachOf(t.Paths, c)
+	// The folders her shell writes in this turn are copied before each command; one too big for
+	// that is not written by her shell, and the person is told once (#22, #23).
+	turnID := undo.NewTurn(now)
+	copies := undo.Open(t.Paths.State)
+	if err := errors.Join(copies.SetShell(turnID, reach.Shell), copies.Forget(reach.Writes)); err != nil {
+		return err
+	}
+	for _, f := range reach.TooBig {
+		if copies.Once("too big " + f) {
+			msg := say.Say(t.lang(), "undo_too_big", f, undo.MaxFolder>>20, undo.MaxFiles)
+			t.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: th.Name, Title: th.Title, Headline: msg, Text: msg})
+		}
+	}
 	sb.WriteString(tools.Lister{Home: t.Paths.Home, State: t.Paths.State}.View())
 	sb.WriteString(operator.FilesView(reach, rerr))
 	sb.WriteString(body)
@@ -476,9 +489,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 	if err != nil {
 		return err
 	}
-	// Each turn has a name: what it changes outside her folder is kept under it, to be taken back
-	// (#22).
-	turnID := undo.NewTurn(now)
+	// The turn's name: what it changes outside her folder is kept under it, to be taken back (#22).
 	hook, err := mark.Hook(t.Paths, th.Name, sess.ID, turnID)
 	if err != nil {
 		return err
@@ -488,7 +499,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 		return err
 	}
 	spec := run.Spec{
-		Kind: "conversation", Role: run.Operator, Prompt: sb.String(), Hook: hook, After: after,
+		Kind: "conversation", Role: run.Operator, Prompt: sb.String(), Hook: hook, After: after, ShellNoWrite: reach.TooBig,
 		Tools:         operator.BuiltIn,
 		Allow:         append(operator.Allow(t.Paths), reach.Allow...),
 		Deny:          reach.Deny,

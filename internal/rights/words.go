@@ -415,10 +415,14 @@ func (r *Rights) accessWords(p Proposal) string {
 		holds += say.Say(lang, "acc_more")
 	}
 	out := leftLines(lang, sum, f.Include)
+	may := say.Say(lang, "acc_may_read")
+	if f.Write {
+		may = say.Say(lang, "acc_may_write")
+	}
 	fs := []field{
 		{"folder", say.Say(lang, "acc_folder"), p.Name},
 		{"holds", say.Say(lang, "acc_holds"), holds},
-		{"may", say.Say(lang, "acc_may"), say.Say(lang, "acc_may_read")},
+		{"may", say.Say(lang, "acc_may"), may},
 	}
 	if len(out) > 0 {
 		label := say.Say(lang, "acc_left", len(out))

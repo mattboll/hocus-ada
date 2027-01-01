@@ -19,13 +19,13 @@ import (
 )
 
 // cmdAccess says what she may read and where her agents work, and changes it (#108):
-// assistant access [folder]; assistant access give <dir> [folder]; assistant access include <dir>
-// <file> [folder]; assistant access remove <dir> [folder]. give and include are cards, as hers
+// assistant access [folder]; assistant access give <dir> [folder]; assistant access write <dir>
+// [folder]; assistant access include <dir> <file> [folder]; assistant access remove <dir> [folder]. give and include are cards, as hers
 // are: nothing is given without the person's yes; remove only takes away, at once.
 func cmdAccess(args []string, out, errOut io.Writer) int {
-	usage := "usage: assistant access [folder] | assistant access give <dir> [folder] | " +
+	usage := "usage: assistant access [folder] | assistant access give <dir> [folder] | assistant access write <dir> [folder] | " +
 		"assistant access include <dir> <file> [folder] | assistant access remove <dir> [folder]"
-	need := map[string]int{"give": 2, "include": 3, "remove": 2}
+	need := map[string]int{"give": 2, "write": 2, "include": 3, "remove": 2}
 	verb := ""
 	if len(args) > 0 {
 		if n, ok := need[args[0]]; ok {
@@ -66,6 +66,10 @@ func cmdAccess(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	f := a.Folders[dir]
+	if verb == "write" {
+		f.Write = true
+		return proposeAccess(p, c, dir, f, out, errOut)
+	}
 	file := filepath.ToSlash(filepath.Clean(args[2]))
 	if !slices.Contains(f.Include, file) {
 		f.Include = append(f.Include, file)
@@ -173,6 +177,9 @@ func listAccess(p home.Paths, c home.Config, out, errOut io.Writer) int {
 		if len(g.Include) > 0 {
 			line += fmt.Sprintf(" · %d given back", len(g.Include))
 		}
+		if g.Write {
+			line += " · for writing"
+		}
 		if g.Legacy {
 			line += " · from config.json's files"
 		}
@@ -220,6 +227,7 @@ func listAccess(p home.Paths, c home.Config, out, errOut io.Writer) int {
 		}
 	}
 	fmt.Fprintln(out, "\nassistant access give <dir>             a card: she reads it\n"+
+		"assistant access write <dir>            a card: she writes it too, every change kept 30 days (assistant undo)\n"+
 		"assistant access include <dir> <file>   a card: one file left out given back\n"+
 		"assistant access remove <dir>           taken back, at once")
 	return 0

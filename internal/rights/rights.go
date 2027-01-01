@@ -588,10 +588,17 @@ func (r *Rights) headline(p Proposal) string {
 	case Destination:
 		return say.Say(lang, "propose_destination", p.Name)
 	case Access:
+		f, _ := access.ParseOne(p.Content)
 		if a, err := access.Parse([]byte(p.Before)); err == nil {
-			if _, had := a.Folders[p.Name]; had {
+			if was, had := a.Folders[p.Name]; had {
+				if f.Write && !was.Write {
+					return say.Say(lang, "propose_access_write", p.Name)
+				}
 				return say.Say(lang, "propose_access_include", p.Name)
 			}
+		}
+		if f.Write {
+			return say.Say(lang, "propose_access_write", p.Name)
 		}
 		return say.Say(lang, "propose_access", p.Name)
 	case Server:

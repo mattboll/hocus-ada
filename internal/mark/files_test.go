@@ -32,7 +32,7 @@ func TestTheFilesOutsideHerFolder(t *testing.T) {
 		call("Grep", map[string]any{"pattern": "x", "path": docs}),
 		call("Glob", map[string]any{"pattern": "*.pdf", "path": filepath.Join(docs, "2025")}),
 	} {
-		if why := FileRefused(p, c, folders); why != "" {
+		if why := FileRefused(p, c, folders, nil); why != "" {
 			t.Errorf("%s refused: %s", c.Tool, why)
 		}
 		if reads, _ := Reads(p, c); !reads {
@@ -47,13 +47,30 @@ func TestTheFilesOutsideHerFolder(t *testing.T) {
 		call("Edit", map[string]any{"file_path": filepath.Join(docs, "taxes.txt")}),
 		call("Write", map[string]any{"file_path": filepath.Join(docs, "new.txt")}),
 	} {
-		if why := FileRefused(p, c, folders); !strings.Contains(why, "refuses") {
+		if why := FileRefused(p, c, folders, nil); !strings.Contains(why, "refuses") {
 			t.Errorf("%s %s allowed", c.Tool, c.Input)
+		}
+	}
+	// A folder given for writing is written; another, or a link out of it, is not (#23).
+	for _, c := range []Call{
+		call("Edit", map[string]any{"file_path": filepath.Join(docs, "taxes.txt")}),
+		call("Write", map[string]any{"file_path": filepath.Join(docs, "2026", "new.txt")}),
+	} {
+		if why := FileRefused(p, c, folders, folders); why != "" {
+			t.Errorf("%s in a folder given for writing: %s", c.Tool, why)
+		}
+	}
+	for _, c := range []Call{
+		call("Write", map[string]any{"file_path": filepath.Join(docs, "link", "key")}),
+		call("Write", map[string]any{"file_path": filepath.Join(base, "other", "x")}),
+	} {
+		if why := FileRefused(p, c, folders, folders); !strings.Contains(why, "for writing") {
+			t.Errorf("%s %s allowed: %q", c.Tool, c.Input, why)
 		}
 	}
 	// Her folder stays hers: neither refused nor, by itself, reading outside content.
 	in := call("Read", map[string]any{"file_path": filepath.Join(p.Home, "memory", "notes.md")})
-	if why := FileRefused(p, in, nil); why != "" {
+	if why := FileRefused(p, in, nil, nil); why != "" {
 		t.Error(why)
 	}
 	if reads, _ := Reads(p, in); reads {

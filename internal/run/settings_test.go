@@ -383,6 +383,30 @@ func TestHerShellsSandbox(t *testing.T) {
 			t.Errorf("her shell may write %s", w)
 		}
 	}
+	if len(sb.Filesystem.AllowWrite) != 0 {
+		t.Errorf("her shell writes %v", sb.Filesystem.AllowWrite)
+	}
+	// A folder given for writing: her shell writes it, not what looks like a secret in it, nor one
+	// too big to keep a copy of (#23).
+	big := "/srv/shared/photos"
+	s, err = Build(p, SettingsSpec{Role: Operator, ShellNoWrite: []string{big},
+		Allow: []string{"Bash", "Read(/" + p.Home + "/**)", "Read(/" + given + "/**)", "Edit(/" + given + "/**)", "Edit(/" + big + "/**)", "Edit(/" + p.Home + "/memory/**)"},
+		Deny:  []string{"Read(/" + given + "/**/.env)", "Edit(/" + given + "/**/.env)"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := s.Sandbox.Filesystem
+	if !slices.Equal(fs.AllowWrite, []string{given, big}) {
+		t.Errorf("her shell writes %v", fs.AllowWrite)
+	}
+	for _, w := range []string{big, given + "/**/.env", filepath.Join(p.Home, "memory")} {
+		if !slices.Contains(fs.DenyWrite, w) {
+			t.Errorf("her shell may write %s: %v", w, fs.DenyWrite)
+		}
+	}
+	if _, err := Build(p, SettingsSpec{Role: Agent, ShellNoWrite: []string{big}}); err == nil {
+		t.Error("an agent given folders not to write")
+	}
 	if w, err := Build(p, SettingsSpec{Role: WebReader, AllowedDomains: []string{"example.org"}}); err != nil || w.Sandbox.Network.AllowedDomains[0] != "example.org" ||
 		slices.Contains(w.Sandbox.Filesystem.DenyWrite, filepath.Join(p.Home, "memory")) || len(w.Sandbox.Filesystem.AllowRead) != 0 ||
 		slices.Contains(w.Sandbox.Filesystem.DenyRead, "/home") {

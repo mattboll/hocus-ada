@@ -287,7 +287,7 @@ func names(v any, id string) bool {
 // Target is the file or folder a built-in tool's call names, resolved; "" for any other call.
 func (c Call) Target(p home.Paths) string { return c.target(p) }
 
-func FileRefused(p home.Paths, c Call, folders []string) string {
+func FileRefused(p home.Paths, c Call, folders, writes []string) string {
 	t := c.target(p)
 	if t == "" || within(t, resolve(p.Home)) {
 		return ""
@@ -301,16 +301,37 @@ func FileRefused(p home.Paths, c Call, folders []string) string {
 		return "The engine refuses: outside your folder you read only the folders the person gave you, and " +
 			t + " is not in one. Tell them, if it matters, which folder you need: you can propose it (kind: access)."
 	}
-	return "The engine refuses: outside your folder you write nothing; " + t + " is not yours."
+	// Outside her folder she writes the folders given for writing, each change kept to be taken
+	// back (#23, I25).
+	if InAny(t, writes) {
+		return ""
+	}
+	return "The engine refuses: outside your folder you write only in the folders the person gave you for writing, and " +
+		t + " is not in one. If they want you to work there, propose it (kind: access, with \"write\": true)."
 }
 
-// Refused says why a marked run may not make the call, or "" when it may.
-func Refused(p home.Paths, c Call) string {
+// InAny says whether path is in one of the folders.
+func InAny(path string, folders []string) bool {
+	for _, f := range folders {
+		if within(path, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// Refused says why a marked run may not make the call, or "" when it may. writes are the folders
+// given for writing: a marked run writes them too, every change kept to be taken back (I8, #23).
+func Refused(p home.Paths, c Call, writes []string) string {
 	const why = "This conversation read outside content: until it ends, after tonight's dream, "
 	switch c.Tool {
 	case "Edit", "MultiEdit", "Write", "NotebookEdit":
-		if t := c.target(p); t == "" || !within(t, resolve(filepath.Join(p.Home, OutsideDir))) {
-			return why + "you write only in " + OutsideDir + "/. Write there what you want to remember. " +
+		t := c.target(p)
+		if t != "" && !within(t, resolve(p.Home)) && InAny(t, writes) {
+			return ""
+		}
+		if t == "" || !within(t, resolve(filepath.Join(p.Home, OutsideDir))) {
+			return why + "of your folder you write only in " + OutsideDir + "/. Write there what you want to remember. " +
 				"What you read from outside reaches the person's notes only through their own words: " +
 				"if they want it there, they say it in a new thread, which starts clean."
 		}

@@ -7,10 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/install"
 	"github.com/mattboll/hocus-ada/internal/send"
 	"github.com/mattboll/hocus-ada/internal/tools"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // She is given the person's servers of the data family, classified, and reads their read tools and
@@ -74,7 +76,7 @@ func TestReach(t *testing.T) {
 			t.Errorf("%s decided by name", rule)
 		}
 	}
-	if v := FilesView(got, nil); !strings.Contains(v, docs) || !strings.Contains(v, "never write") {
+	if v := FilesView(got, nil); !strings.Contains(v, docs) || !strings.Contains(v, "You write in none of them") {
 		t.Errorf("view: %s", v)
 	}
 	// The MCP configuration holds hers beside the engine's, which hers cannot replace.
@@ -102,6 +104,29 @@ func TestReach(t *testing.T) {
 		!slices.Contains(got.Deny, "Read(/"+real+"/notes.txt)") {
 		t.Errorf("the folder's rules: %v %v", got.Allow, got.Deny)
 	}
+	if len(got.Writes) != 0 || !strings.Contains(FilesView(got, err), "You write in none of them") {
+		t.Errorf("written: %v", got.Writes)
+	}
+	// Given for writing: her file tools write it, not what looks like a secret in it; her shell
+	// too, but in a folder too big to keep a copy of (#23).
+	big := t.TempDir()
+	f, _ := os.Create(filepath.Join(big, "video"))
+	f.Truncate(undo.MaxFolder + 1)
+	f.Close()
+	bigReal, _ := filepath.EvalSymlinks(big)
+	a := access.Access{Folders: map[string]access.Folder{other: {Write: true}, big: {Write: true}}}
+	os.WriteFile(filepath.Join(p.Home, access.File), []byte(a.Text()), 0o600)
+	c.Files = nil
+	got, err = ReachOf(p, c)
+	if err != nil || !slices.Contains(got.Allow, "Edit(/"+real+"/**)") || !slices.Contains(got.Deny, "Edit(/"+real+"/**/.env)") ||
+		!slices.Contains(got.Deny, "Edit(/"+real+"/notes.txt)") || !slices.Equal(got.Shell, []string{real}) ||
+		!slices.Equal(got.TooBig, []string{bigReal}) || len(got.Writes) != 2 {
+		t.Errorf("written: %+v %v", got, err)
+	}
+	if v := FilesView(got, err); !strings.Contains(v, "for writing too") || !strings.Contains(v, "Your shell does not write "+bigReal) {
+		t.Errorf("view: %s", v)
+	}
+	os.Remove(filepath.Join(p.Home, access.File))
 	// A classification that cannot be read gives her nothing of the person's.
 	os.WriteFile(filepath.Join(p.Home, tools.File), []byte("{"), 0o600)
 	if got, err := ReachOf(p, c); err == nil || len(got.Servers) != 0 || len(got.Allow) != 0 || got.Connectors {

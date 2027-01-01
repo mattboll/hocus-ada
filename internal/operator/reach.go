@@ -11,6 +11,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/send"
 	"github.com/mattboll/hocus-ada/internal/tools"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // Reach is what of the person's servers and files her run is given: she reads them herself, and
@@ -36,6 +37,12 @@ type Reach struct {
 	// Given are those folders, with what they leave out; Refused the folders the engine refused.
 	Given   []access.Given
 	Refused []access.Refused
+	// Writes are the folders given for writing (#23): her file tools write them, each change kept
+	// to be taken back; Shell are those her shell writes too, small enough for the engine to keep a
+	// copy of before each command; TooBig the others, which her shell does not write (#22).
+	Writes []string
+	Shell  []string
+	TooBig []string
 }
 
 // ReachOf is the person's servers and files as her run is given them. On an error it returns what
@@ -91,6 +98,21 @@ func ReachOf(p home.Paths, c home.Config) (Reach, error) {
 	for _, g := range given {
 		r.Allow = append(r.Allow, "Read(/"+g.Path+"/**)")
 		r.Deny = append(r.Deny, g.Denies()...)
+		if !g.Write {
+			continue
+		}
+		// Given for writing: written by her file tools and her shell, what looks like a secret
+		// denied for writing as for reading.
+		r.Writes = append(r.Writes, g.Path)
+		r.Allow = append(r.Allow, "Edit(/"+g.Path+"/**)")
+		for _, d := range g.Denies() {
+			r.Deny = append(r.Deny, "Edit"+strings.TrimPrefix(d, "Read"))
+		}
+		if undo.Fits(g.Path, g.SecretName) == nil {
+			r.Shell = append(r.Shell, g.Path)
+		} else {
+			r.TooBig = append(r.TooBig, g.Path)
+		}
 	}
 	return r, errors.Join(err1, err2, err3, err4)
 }
@@ -122,10 +144,24 @@ func sortedTools(s tools.Server) []string {
 func FilesView(r Reach, err error) string {
 	var b strings.Builder
 	if len(r.Folders) > 0 {
-		b.WriteString("# The person's files\n\nYou may read, search and list these folders of theirs, never write in them; " +
+		b.WriteString("# The person's files\n\nYou may read, search and list these folders of theirs; " +
 			"reading them is reading outside content: " + strings.Join(r.Folders, ", ") + ". " +
 			"The files in them that look like secrets (a .env, a private key, a database dump) or hold one (a key or a token pasted in) are left out, " +
 			"unless the person gave one back: never ask for their content.\n\n")
+		switch {
+		case len(r.Writes) == 0:
+			b.WriteString("You write in none of them. If the person wants you to work in one (sort, rename, write a file there), propose it " +
+				"for writing (kind: access, \"write\": true), once.\n\n")
+		default:
+			b.WriteString("They gave you these for writing too: " + strings.Join(r.Writes, ", ") + ". There your file tools write, " +
+				"and your shell moves, renames, creates and deletes, without asking: the engine keeps what each change replaced, 30 days, " +
+				"and undo takes a turn back. Do there what they ask; never delete what you were not asked to. ")
+			if len(r.TooBig) > 0 {
+				b.WriteString("Your shell does not write " + strings.Join(r.TooBig, ", ") + ", too big for the engine to keep a copy of " +
+					"before each command: your file tools still do. ")
+			}
+			b.WriteString("\n\n")
+		}
 	}
 	for _, x := range r.Refused {
 		b.WriteString("The engine does not give you " + x.As + ": " + x.Why + ". Tell the person in one line if it matters to what they ask, " +

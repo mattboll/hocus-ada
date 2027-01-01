@@ -58,6 +58,7 @@ type Spec struct {
 	Connectors    bool
 	Hook          string            // a steward's check of each call, run by Claude Code before it
 	After         string            // the operator's record of what each call wrote, run after it (#22)
+	ShellNoWrite  []string          // folders given for writing her shell does not write: too big to copy (#22)
 	PromptTool    string            // the MCP tool that asks the person for Claude Code's approvals
 	Env           map[string]string // an agent's own variables: its project's token, its git and gh configuration
 	Dir           string            // the working folder, absolute; her folder when empty
@@ -149,7 +150,7 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	if err := Prepare(r.Paths); err != nil {
 		return Result{}, err
 	}
-	settings, err := Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After})
+	settings, err := Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After, ShellNoWrite: spec.ShellNoWrite})
 	if err != nil {
 		return Result{}, err
 	}

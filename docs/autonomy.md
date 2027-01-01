@@ -65,7 +65,7 @@ from working:
 |---|---|---|
 | her memory | writes only `memory/outside/` | unchanged: a mail never writes her clean memory |
 | a web run or an agent | gets the person's words only | unchanged: a query is a way out |
-| the person's folders | writes nothing outside her folder | writes the folders given for writing, with undo (§ 5) |
+| the person's folders | writes nothing outside her folder | writes the folders given for writing, with undo (§ 5). **Built (#23)** |
 | the desktop | through a desk run on the person's words | drives it herself (§ 3) |
 
 ## 3. What she gets by default
@@ -74,7 +74,7 @@ from working:
   person gave her for writing (`settings/access.json`, a folder's `"write": true`), reads as her
   file tools do (secrets left out), **network closed**: a shell with network would be an exit no
   card can show. `allowUnsandboxedCommands: false`, `failIfUnavailable: true`. **[guaranteed]**
-  **Built (#21)**, writing her folder only until #23, never her memory; none of the person's
+  **Built (#21, #23)**: her folder and the folders given for writing, never her memory; none of the person's
   credentials in its environment. The sandbox closes what a command may read but cannot say what
   it read, so each command marks her, and what it wrote in her folder is outside content when
   read (security § 9 has what was checked, and a flaw of Claude Code's scrub, avoided).

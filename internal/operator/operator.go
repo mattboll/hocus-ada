@@ -45,7 +45,7 @@ const (
 var FileTools = []string{"Read", "Grep", "Glob", "Edit", "Write"}
 
 // ShellTool is her shell: Claude Code's Bash, in its sandbox, network closed, writing neither her
-// memory nor her rules (#21, I23). Each call marks her conversation: the sandbox cannot hold what
+// memory nor her rules, and the folders given for writing (#21, #23, I23). Each call marks her conversation: the sandbox cannot hold what
 // a command reads to her clean folder (docs/security.md § 9).
 const ShellTool = "Bash"
 
