@@ -118,7 +118,7 @@ What the code holds, whatever the model says. Each one has a test (§ 12).
 | I22 | A keep call is checked argument by argument; a call its rule does not cover is an exit. | [guaranteed] |
 | I23 | Autonomy, #21: her shell runs in Claude Code's sandbox, network closed, without your credentials; it reads what her file tools read and writes her folder, never her memory nor her rules (the folders given for writing come with #23); each of its commands marks her. | [guaranteed] |
 | I24 | Autonomy, #24: a command you named runs as written, with your rights, its arguments checked by kind, never free text; one you said reaches the network marks her, and takes no argument once she is marked. | [guaranteed] |
-| I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed], to build |
+| I25 | Autonomy, #22: every change she makes outside her folder can be undone for 30 days. | [guaranteed] |
 
 And three instructions only a prompt holds: she **asks instead of guessing** when your answer refers
 to something she has not seen; she **tells you what she read** when it shaped her answer; a web run
@@ -771,6 +771,30 @@ your home folder, nothing on its input, for 5 minutes at most; she gets its exit
 - **Each run is two lines of the outside journal**, before (the command and its arguments) and
   after (its exit code).
 - What the script does is its author's: you (§ 15).
+
+### 3.12 Undo
+
+What her file tools and her shell change outside her folder, in a folder you gave her for writing
+(#23), can be taken back for 30 days (#22, I25). **[guaranteed]**
+
+- **Her file tools**: before a call changes a file there, the hook keeps a copy of what it holds
+  (or that it is not there) in the engine's state, which no run reads or writes (the floor); after
+  the call, a second hook (`hook-after`) records what it holds now, the folders it made included.
+  A copy that cannot be kept refuses the call.
+- **Her shell**: the hook does not see what a command writes, so around each command the engine
+  looks at each folder her shell writes in this turn: before, it brings its copy up to date (what
+  changed since is yours, not recorded as hers); after, it records what the command changed. It
+  copies only what changed, by content, so a folder is copied whole once. A folder bigger than
+  256 MiB or 20 000 files is not written by her shell; her file tools, copied file by file, still
+  write it. One that grows past that during a turn refuses her next command, said why. A command
+  whose end the engine never saw is recorded at the next one. The files that look like secrets by
+  their name are not copied: she can neither read nor change them.
+- **Each change is a line of the outside journal**, with its turn.
+- **Taking it back**: `undo()` lists her turns and `undo(turn)` puts one back, at once; `assistant
+  undo [<turn>]` does the same for you. A path is put back only while it is as her turn left it:
+  what you changed since stays yours, and is said. What undo puts back is kept under a turn of its
+  own, so it can be taken back too; it writes only in the folders given for writing now.
+- After 30 days a turn is forgotten, with the copies only it kept.
 
 ## 4. The engine: what it is made of
 

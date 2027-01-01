@@ -192,16 +192,24 @@ func TestWhatAMarkedRunMayNotDo(t *testing.T) {
 
 func TestTheHooks(t *testing.T) {
 	p := home.Paths{Home: "/home/x/assistant", Engine: "/usr/bin/assistant"}
-	h, err := Hook(p, "general", "0123abcd-0123-4567-89ab-0123456789ab")
-	if err != nil || h != "'/usr/bin/assistant' hook-mark '/home/x/assistant' operator general 0123abcd-0123-4567-89ab-0123456789ab" {
+	h, err := Hook(p, "general", "0123abcd-0123-4567-89ab-0123456789ab", "20270101-101500-abcdef")
+	if err != nil || h != "'/usr/bin/assistant' hook-mark '/home/x/assistant' operator general 0123abcd-0123-4567-89ab-0123456789ab 20270101-101500-abcdef" {
+		t.Errorf("%q %v", h, err)
+	}
+	h, err = AfterHook(p, "general", "0123abcd-0123-4567-89ab-0123456789ab", "20270101-101500-abcdef")
+	if err != nil || h != "'/usr/bin/assistant' hook-after '/home/x/assistant' general 0123abcd-0123-4567-89ab-0123456789ab 20270101-101500-abcdef" {
 		t.Errorf("%q %v", h, err)
 	}
 	if h, err := CleanHook(p); err != nil || h != "'/usr/bin/assistant' hook-mark '/home/x/assistant' clean" {
 		t.Errorf("%q %v", h, err)
 	}
-	for _, bad := range [][2]string{{"no thread!", "0123abcd-0123-4567-89ab-0123456789ab"}, {"general", "x; rm -rf"}} {
-		if _, err := Hook(p, bad[0], bad[1]); err == nil {
+	for _, bad := range [][3]string{{"no thread!", "0123abcd-0123-4567-89ab-0123456789ab", "20270101-101500-abcdef"},
+		{"general", "x; rm -rf", "20270101-101500-abcdef"}, {"general", "0123abcd-0123-4567-89ab-0123456789ab", "x; rm -rf"}} {
+		if _, err := Hook(p, bad[0], bad[1], bad[2]); err == nil {
 			t.Errorf("%v", bad)
+		}
+		if _, err := AfterHook(p, bad[0], bad[1], bad[2]); err == nil {
+			t.Errorf("after: %v", bad)
 		}
 	}
 	if _, err := CleanHook(home.Paths{Home: "/it's", Engine: "/e"}); err == nil {

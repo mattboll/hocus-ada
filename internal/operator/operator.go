@@ -2,7 +2,7 @@
 // server with read, which starts a web run on the person's words, or on hers while her conversation
 // read no outside content (§ 3.3, #13), and returns its closed state, validated values and text (#5), propose, which proposes a right to
 // the person, start_agent, which starts an agent in one of their projects, run_command, which runs
-// one of their named commands (#24), and desk, which drives their desktop on their own message
+// one of their named commands (#24), undo, which takes back what she changed in their folders (#22), and desk, which drives their desktop on their own message
 // (§ 3.10).
 package operator
 
@@ -38,6 +38,7 @@ const (
 	DeskTool    = "mcp__assistant__desk"
 	DepositTool = "mcp__assistant__deposit"
 	CommandTool = "mcp__assistant__run_command"
+	UndoTool    = "mcp__assistant__undo"
 )
 
 // FileTools are the operator's file tools.
@@ -56,7 +57,7 @@ var BuiltIn = append(append([]string{}, FileTools...), ShellTool)
 // her sandbox, and call the engine's tools.
 func Allow(p home.Paths) []string {
 	h := "/" + p.Home
-	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ShellTool, ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool}
+	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ShellTool, ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool, UndoTool}
 }
 
 // MCPConfig writes the MCP configuration of the operator's run in the thread name, and returns its
@@ -110,6 +111,9 @@ type Server struct {
 	// Command runs one of the person's named commands with its arguments (#24), and returns what
 	// she is told.
 	Command func(ctx context.Context, name string, args map[string]string) (string, error)
+	// Undo lists what her turns changed in the person's folders, or takes one back (#22), and
+	// returns what she is told.
+	Undo func(turn string) (string, error)
 }
 
 // Tools are the server's tools.
@@ -188,6 +192,17 @@ var Tools = []mcp.Tool{
 		}, "name"),
 	},
 	{
+		Name: "undo",
+		Description: "What you changed in the person's folders given for writing, the last 30 days, and taking it back. " +
+			"Without turn: the turns that changed something, the newest first, each with the files it created, changed or " +
+			"deleted. With turn: puts each of those files back as it was before that turn, at once, without a card; a file " +
+			"the person changed since is left as it is, and said. What it puts back can be taken back too. Use it when they " +
+			"ask to undo what you did, or when you got something wrong there.",
+		InputSchema: mcp.Object(map[string]any{
+			"turn": map[string]any{"type": "string", "description": "the turn to take back, as listed; leave empty to list"},
+		}),
+	},
+	{
 		Name: "desk",
 		Description: "Do on the person's desktop what their message asks: a run of its own drives it with the desktop's " +
 			"tools, on their message as they wrote it and your memory, not on your words; it takes no argument. Call it " +
@@ -253,6 +268,21 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 				return "bad arguments: " + err.Error(), true
 			}
 			text, err := s.Command(ctx, q.Name, q.Args)
+			if err != nil {
+				return err.Error(), true
+			}
+			return text, false
+		case "undo":
+			if s.Undo == nil {
+				return "undo is not available", true
+			}
+			var q struct {
+				Turn string `json:"turn"`
+			}
+			if err := json.Unmarshal(args, &q); err != nil {
+				return "bad arguments: " + err.Error(), true
+			}
+			text, err := s.Undo(strings.TrimSpace(q.Turn))
 			if err != nil {
 				return err.Error(), true
 			}

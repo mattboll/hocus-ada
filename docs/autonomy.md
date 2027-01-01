@@ -132,6 +132,10 @@ What she may now do without a click must be possible to take back:
   state (out of every run's reach), 30 days. For the shell, whose writes the hook does not see,
   the writable folders are snapshotted before the command (a hard-linked copy of what changed
   since the last one). `assistant undo` lists a turn's changes and puts them back. **[guaranteed]**
+  **Built (#22)**: architecture § 3.12. Copies are kept by content, not by hard link (a command
+  that writes a file in place would change a hard-linked copy too). Her own `undo(turn)` tool
+  puts a turn back at once, without a card: it writes back only what the person had, and only
+  where she may write.
 - **Accounts.** A keep call is reversible by its kind (a label, an archive, a task moved or
   ticked); a server's own undo does the rest (the desktop undoes an agent's task change as the
   person's own).
@@ -183,5 +187,6 @@ In this order:
   reaches the network, on its card.
 - Which applications the desktop marks by default, and who keeps that list: the desktop, or her
   configuration?
-- Undo for the shell: snapshots of the writable folders cost space; a size limit, and what is said
-  when it is passed.
+- ~~Undo for the shell: snapshots of the writable folders cost space; a size limit, and what is
+  said when it is passed.~~ Decided (#22): 256 MiB or 20 000 files a folder; a bigger one is not
+  written by her shell (her file tools still write it), and she is told why.
