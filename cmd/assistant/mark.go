@@ -21,6 +21,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
 	"github.com/mattboll/hocus-ada/internal/tools"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // cmdHookMark is the hook Claude Code runs before each call of a run that holds her folder
@@ -29,8 +30,8 @@ import (
 // run, it refuses every call that would read outside content. It fails closed: a call it cannot
 // decide on is refused.
 func cmdHookMark(args []string, _, errOut io.Writer) int {
-	usage := "usage: assistant hook-mark <folder> operator <thread> <session> | assistant hook-mark <folder> clean, the call on standard input"
-	hers := len(args) == 4 && args[1] == "operator" && door.ValidThread(args[2]) && mark.ValidSession(args[3])
+	usage := "usage: assistant hook-mark <folder> operator <thread> <session> [turn] | assistant hook-mark <folder> clean, the call on standard input"
+	hers := (len(args) == 4 || len(args) == 5 && undo.ValidTurn(args[4])) && args[1] == "operator" && door.ValidThread(args[2]) && mark.ValidSession(args[3])
 	if !hers && (len(args) != 2 || args[1] != "clean") {
 		fmt.Fprintln(errOut, usage)
 		return 2
@@ -123,6 +124,15 @@ func cmdHookMark(args []string, _, errOut io.Writer) int {
 			fmt.Fprintln(errOut, why)
 			return 2
 		}
+	}
+	// What the call may change outside her folder is kept first, to be taken back (#22).
+	turn := ""
+	if len(args) == 5 {
+		turn = args[4]
+	}
+	if why := undoBefore(p, c, args[2], turn, call); why != "" {
+		fmt.Fprintln(errOut, why)
+		return 2
 	}
 	return 0
 }

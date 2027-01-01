@@ -29,6 +29,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/thread"
 	"github.com/mattboll/hocus-ada/internal/tools"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 func TestMain(m *testing.M) {
@@ -243,9 +244,16 @@ func TestAMarkedConversationIsKeptApart(t *testing.T) {
 	c := f.Calls(t)[0]
 	var s run.Settings
 	json.Unmarshal([]byte(c.Settings), &s)
-	if hooks := s.Hooks["PreToolUse"]; len(hooks) != 1 || hooks[0].Matcher != "*" ||
-		hooks[0].Hooks[0].Command != "'"+tu.Paths.Engine+"' hook-mark '"+tu.Paths.Home+"' operator bike "+sess {
+	hooks := s.Hooks["PreToolUse"]
+	if len(hooks) != 1 || hooks[0].Matcher != "*" ||
+		!strings.HasPrefix(hooks[0].Hooks[0].Command, "'"+tu.Paths.Engine+"' hook-mark '"+tu.Paths.Home+"' operator bike "+sess+" ") {
 		t.Fatalf("her hook: %+v", s.Hooks)
+	}
+	// What her file tools and her shell change is recorded after, under the same turn (#22).
+	turnID := strings.TrimPrefix(hooks[0].Hooks[0].Command, "'"+tu.Paths.Engine+"' hook-mark '"+tu.Paths.Home+"' operator bike "+sess+" ")
+	if after := s.Hooks["PostToolUse"]; len(after) != 1 || after[0].Matcher != run.AfterMatcher || !undo.ValidTurn(turnID) ||
+		after[0].Hooks[0].Command != "'"+tu.Paths.Engine+"' hook-after '"+tu.Paths.Home+"' bike "+sess+" "+turnID {
+		t.Fatalf("after: %+v", s.Hooks)
 	}
 	if strings.Contains(c.Stdin, "This conversation read outside content") {
 		t.Error("a clean conversation is told it is marked")
@@ -332,7 +340,7 @@ func TestTheOperatorHasHerToolsOnly(t *testing.T) {
 			}
 		}
 		for _, a := range allow {
-			if strings.HasPrefix(a, "mcp__") && a != operator.ReadTool && a != operator.ProposeTool && a != operator.AgentTool && a != operator.DeskTool && a != operator.DepositTool && a != operator.CommandTool {
+			if strings.HasPrefix(a, "mcp__") && a != operator.ReadTool && a != operator.ProposeTool && a != operator.AgentTool && a != operator.DeskTool && a != operator.DepositTool && a != operator.CommandTool && a != operator.UndoTool {
 				t.Errorf("allowed: %s", a)
 			}
 		}

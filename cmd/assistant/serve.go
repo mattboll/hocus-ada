@@ -470,6 +470,12 @@ func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	s.Command = func(ctx context.Context, name string, args map[string]string) (string, error) {
 		return runCommand(ctx, p, c, th, name, args)
 	}
+	s.Undo = func(turn string) (string, error) {
+		if turn == "" {
+			return undoList(p, 20)
+		}
+		return undoTurn(p, c, turn, th.Name)
+	}
 	if err := s.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		return 1
 	}

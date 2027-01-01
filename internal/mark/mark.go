@@ -22,6 +22,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/resources"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // OutsideDir is where a marked run keeps what it wants to remember, relative to her folder: no
@@ -49,6 +50,7 @@ type Call struct {
 	Tool  string          `json:"tool_name"`
 	Input json.RawMessage `json:"tool_input"`
 	Cwd   string          `json:"cwd"`
+	ID    string          `json:"tool_use_id"` // the same before and after the call
 }
 
 // ParseCall reads a call from the hook's standard input.
@@ -348,12 +350,22 @@ func Refused(p home.Paths, c Call) string {
 
 // Hook is the command Claude Code runs before each call of the operator's run in a thread: it
 // marks the session at its first read of outside content, and narrows what it may do after.
-func Hook(p home.Paths, thread, session string) (string, error) {
-	if !door.ValidThread(thread) || !sessionRE.MatchString(session) {
-		return "", errors.New("a hook names a thread and a session")
+func Hook(p home.Paths, thread, session, turn string) (string, error) {
+	if !door.ValidThread(thread) || !sessionRE.MatchString(session) || !undo.ValidTurn(turn) {
+		return "", errors.New("a hook names a thread, a session and a turn")
 	}
 	h, err := engine(p)
-	return h + " operator " + thread + " " + session, err
+	return h + " operator " + thread + " " + session + " " + turn, err
+}
+
+// AfterHook is the command run after each call of her file tools and her shell in a session: it
+// records what the call changed in the folders given for writing, to be taken back (#22).
+func AfterHook(p home.Paths, thread, session, turn string) (string, error) {
+	if !door.ValidThread(thread) || !sessionRE.MatchString(session) || !undo.ValidTurn(turn) {
+		return "", errors.New("a hook names a thread, a session and a turn")
+	}
+	h, err := engine(p)
+	return strings.Replace(h, " hook-mark ", " hook-after ", 1) + " " + thread + " " + session + " " + turn, err
 }
 
 // CleanHook is the command run before each call of a run that must stay clean: the dream, the

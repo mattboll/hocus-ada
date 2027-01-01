@@ -36,6 +36,9 @@ type Folder struct {
 	// Include are the files that look like secrets the person gave her back, by their path in the
 	// folder.
 	Include []string `json:"include,omitempty"`
+	// Write says the person gave it to her for writing too: her file tools and her shell change it,
+	// every change kept 30 days so it can be taken back (#22, #23).
+	Write bool `json:"write,omitempty"`
 }
 
 // Access is settings/access.json: each folder by its path as the person gave it (/… or ~/…).
@@ -180,6 +183,7 @@ type Given struct {
 	Include []string // the files that look like secrets given back
 	Legacy  bool     // from config.json's files
 	Project string   // the project whose folder it is, when it is one (#108)
+	Write   bool     // given for writing too (#23)
 	Held    []string // the files that hold a secret, by their path in it, as the last look found them (#3)
 }
 
@@ -221,13 +225,14 @@ func Of(p home.Paths, c home.Config) ([]Given, []Refused, error) {
 					}
 				}
 				out[i].Legacy = out[i].Legacy && legacy
+				out[i].Write = out[i].Write || f.Write
 				if out[i].Project == "" {
 					out[i].Project = proj
 				}
 				return
 			}
 			seen[real] = len(out)
-			out = append(out, Given{As: as, Path: real, Include: slices.Clone(f.Include), Legacy: legacy, Project: proj})
+			out = append(out, Given{As: as, Path: real, Include: slices.Clone(f.Include), Legacy: legacy, Project: proj, Write: f.Write})
 		}
 	}
 	for _, f := range c.Files {
@@ -254,12 +259,17 @@ func Paths(gs []Given) []string {
 // LeftOut says whether a file within the folder is left out: its name looks like a secret, or it
 // holds one, read now (#3), and the person did not give it back.
 func (g Given) LeftOut(file string) bool {
-	rel, err := filepath.Rel(g.Path, file)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+	rel, ok := g.rel(file)
+	if !ok || slices.Contains(g.Include, rel) {
 		return false
 	}
-	rel = filepath.ToSlash(rel)
-	if slices.Contains(g.Include, rel) {
+	return g.SecretName(file) || slices.Contains(g.Held, rel) || HoldsSecret(file)
+}
+
+// SecretName says whether a file of the folder is left out by its name alone, without reading it.
+func (g Given) SecretName(file string) bool {
+	rel, ok := g.rel(file)
+	if !ok || slices.Contains(g.Include, rel) {
 		return false
 	}
 	for _, part := range strings.Split(rel, "/") {
@@ -267,7 +277,26 @@ func (g Given) LeftOut(file string) bool {
 			return true
 		}
 	}
-	return slices.Contains(g.Held, rel) || HoldsSecret(file)
+	return false
+}
+
+func (g Given) rel(file string) (string, bool) {
+	rel, err := filepath.Rel(g.Path, file)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// Writable are the folders given for writing.
+func Writable(gs []Given) []Given {
+	var out []Given
+	for _, g := range gs {
+		if g.Write {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // Denies are Claude Code's rules that keep the files that look like secrets out of her reach in

@@ -174,6 +174,7 @@ func FloorOf(p home.Paths) (Floor, error) {
 		guarded{p.DoorConfig, true}, guarded{p.Browser, true},
 		guarded{p.Outside, true}, guarded{p.Transcripts, true}, // I14
 		guarded{filepath.Join(p.State, DraftsDir), true}, // drafts, written by readers (I2)
+		guarded{filepath.Join(p.State, UndoDir), true},   // the copies that take her changes back (I25)
 	)
 	for _, r := range rules {
 		f.NoWrite = append(f.NoWrite, guarded{filepath.Join(p.Home, r.path), r.dir})
@@ -191,6 +192,10 @@ const Inbox = "inbox"
 
 // DraftsDir is where the engine keeps the drafts readers wrote, in its state: no run reads it.
 const DraftsDir = "drafts"
+
+// UndoDir is where the engine keeps the copies of what her runs change outside her folder, in its
+// state: no run reads or writes it (#22).
+const UndoDir = "undo"
 
 // floorOf adds to the floor what the role may not read: the operator and the dream read only the
 // person and typed facts (I1, I15), so not the files received in the inbox.
@@ -217,6 +222,9 @@ type SettingsSpec struct {
 	Deny           []string // tools denied besides the floor's: her servers' tools not classified read
 	AllowedDomains []string // the network the sandbox lets through
 	Hook           string   // a command that checks each tool call before it runs: a steward's, the operator's, the dream's
+	// After is a command run after each call of her file tools and her shell: it records what
+	// they changed outside her folder, to be taken back (#22). The operator's only.
+	After string
 }
 
 // Build makes the settings of a run. It refuses an allow rule that touches what the floor
@@ -272,7 +280,19 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 	case s.Role.checked() && s.Hook == "":
 		return Settings{}, fmt.Errorf("a %s's calls are checked by a hook", s.Role)
 	case s.Hook != "":
-		hooks = map[string][]HookMatcher{"PreToolUse": {{Matcher: "*", Hooks: []Hook{{Type: "command", Command: s.Hook, Timeout: 30}}}}}
+		// The operator's hook may copy a folder given for writing before her shell's first command
+		// there: it has more time.
+		timeout := 30
+		if s.Role == Operator {
+			timeout = 120
+		}
+		hooks = map[string][]HookMatcher{"PreToolUse": {{Matcher: "*", Hooks: []Hook{{Type: "command", Command: s.Hook, Timeout: timeout}}}}}
+	}
+	if s.After != "" {
+		if s.Role != Operator || s.Hook == "" {
+			return Settings{}, errors.New("only the operator's calls are recorded after they run")
+		}
+		hooks["PostToolUse"] = []HookMatcher{{Matcher: AfterMatcher, Hooks: []Hook{{Type: "command", Command: s.After, Timeout: 120}}}}
 	}
 	return Settings{
 		Hooks: hooks,
@@ -293,6 +313,9 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 		},
 	}, nil
 }
+
+// AfterMatcher are the tools whose calls are recorded after they run: those that write files.
+const AfterMatcher = "Bash|Edit|Write|MultiEdit|NotebookEdit"
 
 // closedToHerShell are where people keep their files: her shell reads none of them, but the
 // folders her file tools read (I23).
@@ -344,7 +367,7 @@ func sandboxPath(abs string) string { return abs }
 // Prepare creates the protected folders that may not exist yet, so the sandbox's entries on
 // them take effect.
 func Prepare(p home.Paths) error {
-	for _, d := range []string{p.Outside, p.Transcripts, p.Agents, p.State, filepath.Join(p.State, DraftsDir), p.DoorConfig, p.Browser, filepath.Join(p.Home, Inbox)} {
+	for _, d := range []string{p.Outside, p.Transcripts, p.Agents, p.State, filepath.Join(p.State, DraftsDir), filepath.Join(p.State, UndoDir), p.DoorConfig, p.Browser, filepath.Join(p.Home, Inbox)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
