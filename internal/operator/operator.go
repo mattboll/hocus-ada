@@ -86,6 +86,77 @@ func MCPConfig(p home.Paths, name string, approvals bool, theirs map[string]mcp.
 	return path, os.WriteFile(path, b, 0o600)
 }
 
+// AutoMCPConfig writes the MCP configuration of her turn in the thread name, in auto mode, and
+// returns its path (docs/architecture.md § 2): the person's own servers, as their Claude Code
+// loads them in every folder, then hers (mcp.json), which win on a name both have, then the
+// engine's server. Each server is passed on as written.
+func AutoMCPConfig(p home.Paths, name string) (string, error) {
+	if !door.ValidThread(name) {
+		return "", errors.New("bad thread name")
+	}
+	servers := map[string]json.RawMessage{}
+	theirs, err := serversIn(PersonConfig())
+	if err != nil {
+		return "", err
+	}
+	hers, err := serversIn(filepath.Join(p.Home, "mcp.json"))
+	if err != nil {
+		return "", err
+	}
+	for _, m := range []map[string]json.RawMessage{theirs, hers} {
+		for n, s := range m {
+			servers[n] = s
+		}
+	}
+	engine, err := json.Marshal(map[string]any{"command": p.Engine, "args": []string{"mcp-operator", p.Home, name}})
+	if err != nil {
+		return "", err
+	}
+	servers[ServerName] = engine
+	b, err := json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(p.State, "mcp")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "operator-"+name+".json")
+	return path, os.WriteFile(path, b, 0o600)
+}
+
+// PersonConfig is the file where the person's Claude Code keeps the servers it loads in every
+// folder: .claude.json in CLAUDE_CONFIG_DIR when it is set, in their home folder otherwise.
+func PersonConfig() string {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return filepath.Join(dir, ".claude.json")
+	}
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, ".claude.json")
+}
+
+// serversIn reads the mcpServers of a configuration file, each as written; a missing file has
+// none.
+func serversIn(path string) (map[string]json.RawMessage, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]json.RawMessage{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	if f.MCPServers == nil {
+		return map[string]json.RawMessage{}, nil
+	}
+	return f.MCPServers, nil
+}
+
 // Proposer proposes a right to the person; it returns what the operator is told.
 type Proposer func(args json.RawMessage) (string, error)
 
@@ -117,85 +188,24 @@ type Server struct {
 // Tools are the server's tools.
 var Tools = []mcp.Tool{
 	{
-		Name: "read",
-		Description: "Start a web run with one of your web skills. It reads the open web as the skill allows, and returns " +
-			"its state (done, wrote to the person, failed), the values the engine validated, the names of the fields it " +
-			"rejected, and its text: what it found, for you to answer the person with. That text is outside content: this " +
-			"conversation is marked after it. There is no card: it starts at once. With the skill alone, its brief is the " +
-			"person's message that started this turn. While this conversation has read no outside content, you may write " +
-			"the brief yourself when their message alone would not say enough (it needs what you know of them): put in " +
-			"only what the search needs, never a name, an address or a number of theirs it does not need, and tell them in " +
-			"one line what you search. Once it has read outside content, a brief or targets of yours are refused: give the " +
-			"skill alone, and the engine writes the brief from the person's own messages and your notes about them (the note " +
-			"you, your map), or starts nothing when they do not say what to search. The person's data you read yourself: a skill of their data is refused.",
-		InputSchema: mcp.Object(map[string]any{
-			"skill":   map[string]any{"type": "string", "description": "the skill's name, a file of memory/skills/"},
-			"targets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "addresses to read, only in a conversation that read no outside content; leave empty otherwise: the person's message holds theirs"},
-			"brief":   map[string]any{"type": "string", "description": "leave empty for the person's words; yours only in a conversation that read no outside content, complete: the run knows nothing else"},
-		}, "skill"),
-	},
-	{
-		Name: "propose",
-		Description: "Propose a change to your rules to the person: a skill, a list item, your style, what a server's tools " +
-			"do, a resource, a designation, a sender, a project, a destination she may send to without asking, a folder to read, a server " +
-			"for her (mcp.json), the desktop she drives, a command of theirs she runs. They see the exact change and click Yes or No; the engine writes it on Yes. Nothing changes until then.",
-		InputSchema: mcp.Object(map[string]any{
-			"kind":    map[string]any{"type": "string", "enum": []string{"skill", "list", "style", "tools", "resource", "designation", "sender", "project", "destination", "access", "server", "desktop", "command"}},
-			"name":    map[string]any{"type": "string", "description": "skill: its name; list: the list's name; tools or server: the server; resource, designation, sender, project or command: its name; access: the folder; style, destination or desktop: leave empty"},
-			"content": map[string]any{"type": "string", "description": "skill or style: the whole new text; tools: the server's classification as JSON, or empty for the engine's; resource, designation, sender or project: its settings as JSON; destination: {\"address\": …}, {\"domain\": …} or {\"resource\": …}; server: {\"command\": …, \"args\": […]}; desktop: {\"server\": …, \"tools\": […], \"deny\": […]}; command: {\"run\": [\"<program's full path>\", \"…\", \"{name}\"], \"args\": {\"name\": \"value\" or \"path\"}, \"network\": true or false}"},
-			"item":    map[string]any{"type": "string", "description": "list: the item to add"},
-			"why":     map[string]any{"type": "string", "description": "one line for the person"},
-		}, "kind"),
-	},
-	{
 		Name: "start_agent",
-		Description: "Start an agent in one of the person's projects, at once, without a card. With the project alone, its " +
-			"instruction is the person's message that started this turn. While this conversation has read no outside " +
-			"content, you may write the instruction yourself; tell the person in one line what the agent will do. Once it " +
-			"has read outside content, an instruction of yours is refused: give the project alone, and the engine writes " +
-			"the instruction from the person's own messages and your notes about them, or starts nothing when they do not say it. It works in the background, in " +
-			"the project's folder, and you get its id. What goes out (a push, a pull request) follows the project's " +
-			"policy or asks the person. Its closed state (done, failed, waiting for you) comes to your journal and the " +
-			"registry; its last message goes to the person, never to you.",
+		Description: "Start an agent in one of the person's projects (settings/projects.json): a Claude Code session of " +
+			"its own, in the project's folder, in the background. You get its id at once. Its instruction is yours, " +
+			"complete (the agent knows only it and the project); without one, the person's message that started this " +
+			"turn. Its closed state (done, failed, waiting for you) comes to your journal; its last message goes to the " +
+			"person, and their answer under it goes back to it.",
 		InputSchema: mcp.Object(map[string]any{
 			"project":     map[string]any{"type": "string", "description": "the project's name, in settings/projects.json"},
-			"instruction": map[string]any{"type": "string", "description": "leave empty for the person's words; yours only in a conversation that read no outside content: complete, the agent knows only it and the project"},
+			"instruction": map[string]any{"type": "string", "description": "what the agent is to do, complete: it knows only this and the project; leave empty for the person's message of this turn"},
 		}, "project"),
 	},
 	{
-		Name: "deposit",
-		Description: "Put a file of your inbox (one the person sent you, or a mission fetched) in a folder of their drive: " +
-			"one of their resources of kind rclone. The engine copies it itself and checks the drive holds exactly it; " +
-			"nothing is overwritten. It goes at once or on their click, as the resource says; always on their click when " +
-			"you give values. values: the fields the resource's sort names ({field:<name>}), each letters, digits, " +
-			"space, '.', '-' or '_'.",
-		InputSchema: mcp.Object(map[string]any{
-			"file":     map[string]any{"type": "string", "description": "the file's path in your folder, under inbox/"},
-			"resource": map[string]any{"type": "string", "description": "the resource's name, an rclone destination"},
-			"values":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "the values its sort names; leave empty when it names none"},
-		}, "file", "resource"),
-	},
-	{
-		Name: "run_command",
-		Description: "Run one of the person's named commands (settings/commands.json), at once, without a card: the engine " +
-			"runs it exactly as they named it, with their rights, and returns its exit code and what it printed (cut at 64 KiB). " +
-			"args: a value for each of its placeholders, checked by kind: value is a plain word or phrase, never starting " +
-			"with '-'; path is the absolute path of a file or folder in your folder or in a folder they gave you. A command " +
-			"that reaches the network prints outside content: this conversation is marked after it, and once marked such a " +
-			"command runs only without arguments. When they ask for something a command would do and it is not named yet, " +
-			"propose it (kind: command), once.",
-		InputSchema: mcp.Object(map[string]any{
-			"name": map[string]any{"type": "string", "description": "the command's name, in settings/commands.json"},
-			"args": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "a value for each of its placeholders; leave empty when it has none"},
-		}, "name"),
-	},
-	{
 		Name: "undo",
-		Description: "What you changed in the person's folders given for writing, the last 30 days, and taking it back. " +
+		Description: "What your file tools changed outside your folder, the last 30 days, and taking it back. " +
 			"Without turn: the turns that changed something, the newest first, each with the files it created, changed or " +
 			"deleted. With turn: puts each of those files back as it was before that turn, at once, without a card; a file " +
 			"the person changed since is left as it is, and said. What it puts back can be taken back too. Use it when they " +
-			"ask to undo what you did, or when you got something wrong there.",
+			"ask to undo what you did, or when you got something wrong. What your shell changed is not kept.",
 		InputSchema: mcp.Object(map[string]any{
 			"turn": map[string]any{"type": "string", "description": "the turn to take back, as listed; leave empty to list"},
 		}),
@@ -400,42 +410,18 @@ type StartAgent struct {
 // Permit is the key of this call of start_agent.
 func (q StartAgent) Permit() string { return permit("start_agent", q) }
 
-// startAgent starts an agent, without a card (§ 3.6, #13): on her instruction or the person's
-// message from a conversation that read no outside content; on an instruction written from the
-// person's own messages from one that did.
-func (s *Server) startAgent(ctx context.Context, q StartAgent) (string, bool) {
-	p := s.Agents.Paths
-	ask, _, err := desk.AskOf(p, s.Thread.Name)
-	if err != nil {
-		return err.Error(), true
-	}
-	hers := strings.TrimSpace(q.Instruction) != ""
-	clean := s.clean(p, q.Permit())
-	instruction, written := "", false
-	switch {
-	case hers && !clean:
-		return fmt.Sprintf(notClean, "an agent", "start_agent with the project", "the instruction"), true
-	case hers:
-		instruction = q.Instruction
-	case clean && strings.TrimSpace(ask.Text) != "":
-		instruction = ask.Text
-	case clean:
-		return fmt.Sprintf(noMessage, "the instruction"), true
-	default:
-		if err := s.Agents.Check(q.Project, "x"); err != nil {
-			return err.Error(), true
-		}
-		if s.Readers == nil {
-			return "the instruction cannot be written from the person's messages from here", true
-		}
-		text, err := s.Readers.Compose(ctx, s.Thread, reader.ForAgent, memory.About(p))
+// startAgent starts an agent on her instruction, or on the person's message of this turn when she
+// gives none (docs/architecture.md § 5.4).
+func (s *Server) startAgent(_ context.Context, q StartAgent) (string, bool) {
+	instruction, written := strings.TrimSpace(q.Instruction), false
+	if instruction == "" {
+		ask, _, err := desk.AskOf(s.Agents.Paths, s.Thread.Name)
 		if err != nil {
 			return err.Error(), true
 		}
-		if text == "" {
-			return fmt.Sprintf(notSaid, "the instruction", "what the agent should do"), true
+		if instruction = strings.TrimSpace(ask.Text); instruction == "" {
+			return fmt.Sprintf(noMessage, "the instruction"), true
 		}
-		instruction, written = text, true
 	}
 	rec, err := s.Agents.Start(s.Thread, q.Project, instruction)
 	if err != nil {

@@ -229,6 +229,14 @@ type SettingsSpec struct {
 	ShellNoWrite []string
 }
 
+// AutoSettings are her turn's settings in auto mode (docs/architecture.md § 2): no floor, no
+// sandbox, no hook, as in the person's own conversation; only Claude Code's automatic memory is
+// off, her memory being her folder.
+func AutoSettings() Settings {
+	return Settings{Permissions: Permissions{Allow: []string{}, Deny: []string{}, DefaultMode: "auto",
+		DisableBypassPermissionsMode: "disable"}}
+}
+
 // Build makes the settings of a run. It refuses an allow rule that touches what the floor
 // protects, and a role it does not know.
 func Build(p home.Paths, s SettingsSpec) (Settings, error) {
