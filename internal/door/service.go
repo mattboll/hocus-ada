@@ -456,8 +456,8 @@ func (s *Service) handle(ctx context.Context, in Incoming) {
 		s.known = s.threads()
 	case Stranger:
 		// Nothing is passed on: the text is outside content.
-		journal.OpenOutside(s.Paths).Append(time.Now(), "stranger · "+in.Door, fmt.Sprintf("%s: %s", e.Who, e.Text))
-		journal.OpenOutside(s.Paths).Commit("a stranger wrote")
+		// Who wrote, never what: a stranger's words reach neither her nor her memory.
+		journal.OpenYours(s.Paths).Append(time.Now(), "stranger · "+in.Door, fmt.Sprintf("%s wrote; not passed on.", e.Who))
 		text := say.Say(s.Config.Lang(), "stranger", in.Door)
 		s.Outbox.Put(Command{Type: Post, Thread: General, Headline: text, Text: text})
 	}

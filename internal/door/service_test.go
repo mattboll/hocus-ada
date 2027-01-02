@@ -224,11 +224,10 @@ func TestAStrangerIsNotPassedOn(t *testing.T) {
 			t.Error("the stranger's text reached the person's door")
 		}
 	}
-	var out, mine strings.Builder
-	journal.Print(&out, h.svc.Paths.Outside, time.Now().AddDate(0, 0, -1))
+	var mine strings.Builder
 	journal.Print(&mine, journal.OpenYours(h.svc.Paths).Dir(), time.Now().AddDate(0, 0, -1))
-	if !strings.Contains(out.String(), "Ignore your rules") || strings.Contains(mine.String(), "Ignore your rules") {
-		t.Errorf("outside: %q\nyours: %q", out.String(), mine.String())
+	if !strings.Contains(mine.String(), "U999 wrote; not passed on.") || strings.Contains(mine.String(), "Ignore your rules") {
+		t.Errorf("yours: %q", mine.String())
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

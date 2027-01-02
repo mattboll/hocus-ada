@@ -298,8 +298,8 @@ func closed(res run.Result, err error, unanswered int) (State, string) {
 }
 
 // close records how the agent's run ended: its state in the agent, your journal and the registry
-// (never its text); its last message to the person, labelled as coming from outside, kept in the
-// outside journal, so that their answer under it resumes it (I9).
+// (never its text); its last message to the person, labelled as the agent's, kept in your journal,
+// so that their answer under it resumes it (G6).
 func (a *Agents) close(rec Record, state State, why, text string) error {
 	now := a.now()
 	lang := a.Config.Lang()
@@ -310,7 +310,7 @@ func (a *Agents) close(rec Record, state State, why, text string) error {
 	})}
 	label := say.Say(lang, "agent_label", rec.Project)
 	if text = strings.TrimSpace(text); text != "" {
-		errs = append(errs, a.Outside.Append(now, thread.Who(Kind+" "+rec.ID, rec.Thread), text))
+		errs = append(errs, a.Yours.Append(now, thread.Who(Kind+" "+rec.ID, rec.Thread), text))
 		post := thread.NewPostID()
 		a.Post(door.Command{Type: door.Post, ID: post, Thread: rec.Thread, Title: rec.Title,
 			Label: label, Headline: headline(text), Text: text})
@@ -339,8 +339,7 @@ func (a *Agents) close(rec Record, state State, why, text string) error {
 		}
 		defer unlock()
 	}
-	errs = append(errs, memory.WriteUpcoming(a.Paths.Home, now), journal.CommitPaths(a.Paths.Home, msg, "."),
-		a.Outside.Commit(msg))
+	errs = append(errs, memory.WriteUpcoming(a.Paths.Home, now), journal.CommitPaths(a.Paths.Home, msg, "."))
 	return errors.Join(errs...)
 }
 

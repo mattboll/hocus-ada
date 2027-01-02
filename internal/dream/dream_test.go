@@ -103,11 +103,12 @@ func TestTheDreamReadsOnlyYourJournalAndTheRegistry(t *testing.T) {
 	if strings.Contains(c.Stdin, "OUTSIDE TEXT") {
 		t.Error("the dream read the outside journal") // I15
 	}
-	// Nor what a session that read outside content said, and its hook keeps it clean (§ 3.2).
-	if strings.Contains(c.Stdin, "MARKED TEXT") {
-		t.Error("the dream was given a marked entry")
+	// One memory: what an older engine marked is read as any other line, and no hook keeps it
+	// apart (docs/architecture.md § 5.3).
+	if !strings.Contains(c.Stdin, "MARKED TEXT") {
+		t.Error("the dream was not given a marked entry")
 	}
-	if hooks := s.Hooks["PreToolUse"]; len(hooks) != 1 || !strings.HasSuffix(hooks[0].Hooks[0].Command, "' clean") || !strings.Contains(hooks[0].Hooks[0].Command, "hook-mark '"+h+"'") {
+	if len(s.Hooks) != 0 {
 		t.Errorf("the dream's hook: %+v", s.Hooks)
 	}
 	// Each thread starts the day clean.
@@ -179,4 +180,29 @@ func TestTheDigestRunsOnWhatWasSaidSince(t *testing.T) {
 func gitStatus(dir string) (string, error) {
 	out, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output()
 	return string(out), err
+}
+
+// The first dream after the update folds memory/outside/ into her memory, in a commit of its own,
+// before it tends her memory (docs/architecture.md § 8).
+func TestTheDreamFoldsMemoryOutside(t *testing.T) {
+	d, f := setup(t, fakeclaude.Script{Result: "Tidied."})
+	h := d.Paths.Home
+	os.MkdirAll(filepath.Join(h, "memory/outside"), 0o700)
+	os.WriteFile(filepath.Join(h, "memory/outside/supplier.md"), []byte("# Supplier\n- The order ships on 14 March.\n"), 0o600)
+	if _, err := d.Dream(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(h, "memory/supplier.md")); err != nil || !strings.Contains(string(b), "14 March") {
+		t.Errorf("not folded in: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(h, "memory/outside")); !os.IsNotExist(err) {
+		t.Errorf("memory/outside/ is still there: %v", err)
+	}
+	out, _ := exec.Command("git", "-C", h, "log", "--format=%s").Output()
+	if !strings.Contains(string(out), "memory: memory/outside folded in") {
+		t.Errorf("no commit of its own:\n%s", out)
+	}
+	if len(f.Calls(t)) != 1 {
+		t.Errorf("%d dream runs", len(f.Calls(t)))
+	}
 }

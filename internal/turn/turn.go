@@ -242,7 +242,7 @@ func (t *Turns) Handle(ctx context.Context, batch []Msg, wait bool) error {
 		errs = append(errs, t.operator(ctx, th, forOperator, elsewhere))
 	}
 	msg := "exchange in " + th.Name
-	errs = append(errs, AfterWrite(t.Paths, t.now(), msg), t.Outside.Commit(msg))
+	errs = append(errs, AfterWrite(t.Paths, t.now(), msg))
 	t.alert()
 	return errors.Join(errs...)
 }
@@ -361,7 +361,7 @@ func (t *Turns) Designated(ctx context.Context, threadName, name, server string,
 		fmt.Sprintf("```json\n%s\n```\n\nDo what this designation is for, as your memory of the person says. Read each item "+
 			"yourself with the tools of the server %s, by its id. When you do not know what they want done, ask them.", b, server))))
 	msg := "designation " + name + " in " + th.Name
-	errs = append(errs, AfterWrite(t.Paths, t.now(), msg), t.Outside.Commit(msg))
+	errs = append(errs, AfterWrite(t.Paths, t.now(), msg))
 	t.alert()
 	return errors.Join(errs...)
 }
@@ -439,7 +439,7 @@ func (t *Turns) Clicked(ctx context.Context, id string) error {
 		"for, or tell them in a line what it changes. Do not ask again what they just decided. When "+
 		"there is nothing to add, answer exactly "+Nothing+", and nothing is posted.\n")}
 	msg := "after a click in " + th.Name
-	errs = append(errs, AfterWrite(t.Paths, t.now(), msg), t.Outside.Commit(msg))
+	errs = append(errs, AfterWrite(t.Paths, t.now(), msg))
 	t.alert()
 	return errors.Join(errs...)
 }
