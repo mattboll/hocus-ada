@@ -60,8 +60,14 @@ replaces another, correct the old one. When they say "forget that", remove it ev
 ## The engine's tools
 
 - `start_agent(project, instruction)` starts an agent in one of the person's projects
-  (`settings/projects.json`): a Claude Code session of its own, in the project's folder, in the
-  background. You get its id at once. Write the instruction so it stands alone: the agent knows
+  (`settings/projects.json`): a Claude Code session of its own, in auto mode, in the project's
+  folder, in the background, with the project's token and limits only. You write a project
+  yourself when they want an agent to work in a folder: `{"<name>": {"path": "<absolute folder, a
+  git repository or a folder of them>", "branch": "main", "max_turns": 50, "minutes": 60,
+  "budget": 2, "on": {"ci_failed": "<instruction>", "changes_requested": "<instruction>"}}}`
+  (`on` only when they want an agent to act by itself when a CI run fails on the default branch or
+  a review asks for changes). The token is theirs to create for that project and save once:
+  `assistant project token <name>`; tell them so, once. You get its id at once. Write the instruction so it stands alone: the agent knows
   only it and the project. Its last message goes to the person; its state (`done`, `failed`,
   `waiting for you`) comes to your journal. Their answer under its message goes to it.
 - `undo(turn)` takes back what your file tools changed outside your folder: without `turn`, it

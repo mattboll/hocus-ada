@@ -19,7 +19,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/forge"
 	"github.com/mattboll/hocus-ada/internal/home"
@@ -218,8 +217,8 @@ func (a *Agents) Run(ctx context.Context, id string) error {
 	return errors.Join(err, a.close(rec, state, why, res.Text))
 }
 
-// spec is the run of an agent: its role, in its project's folder, its project's rules, limits and
-// token, the engine's approval tool told which agent asks.
+// spec is the run of an agent: in auto mode, in its project's folder, with its project's limits
+// and token.
 func (a *Agents) spec(rec Record) (run.Spec, error) {
 	pr, err := a.project(rec.Project)
 	if err != nil {
@@ -234,50 +233,19 @@ func (a *Agents) spec(rec Record) (run.Spec, error) {
 	if err != nil {
 		return run.Spec{}, err
 	}
-	mcp, err := a.mcpConfig(rec.ID)
-	if err != nil {
-		return run.Spec{}, err
-	}
-	allow := pr.Rules()
-	for _, d := range pr.Domains {
-		allow = append(allow, "WebFetch(domain:"+d+")")
-	}
-	// What looks like a secret in the project, by its name (#108) or its content (#3), is neither
-	// read nor changed.
-	var deny []string
-	if real, err := filepath.EvalSymlinks(pr.Path); err == nil {
-		for _, d := range (access.Given{Path: real, Held: access.FindIn(real).Files[real]}).Denies() {
-			deny = append(deny, d, "Edit("+strings.TrimPrefix(d, "Read("))
-		}
-	}
 	session := run.Session{Mode: run.NewSession, ID: rec.Session}
 	if rec.Runs > 0 {
 		session.Mode = run.Resume
 	}
 	return run.Spec{
-		Kind: Kind, Role: run.Agent, Prompt: rec.Prompt, Dir: pr.Path,
-		Tools: Tools, Allow: allow, Deny: deny, AllowedDomains: pr.Domains,
-		MCPConfig: mcp, PromptTool: door.AskTool, Env: env,
+		// One of the person's own sessions, in auto mode, with the project's token only
+		// (docs/architecture.md § 5.4): auto mode decides what runs.
+		Kind: Kind, Role: run.Agent, Auto: true, Prompt: rec.Prompt, Dir: pr.Path, Env: env,
 		MaxTurns: pr.MaxTurns, Timeout: time.Duration(pr.Minutes) * time.Minute, Budget: pr.Budget,
 		// An answer of the person resumes it: never refused for the daily budget.
 		AnswersPerson: rec.Runs > 0,
 		Session:       session,
 	}, nil
-}
-
-// mcpConfig writes the MCP configuration of the agent's run: only the engine's approval tool.
-func (a *Agents) mcpConfig(id string) (string, error) {
-	b, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{
-		"assistant-ask": door.AgentAskServer(a.Paths, id)}}, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(a.Paths.State, "mcp")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, "agent-"+id+".json")
-	return path, os.WriteFile(path, b, 0o600)
 }
 
 // closed says how a run ended, in the engine's words.
