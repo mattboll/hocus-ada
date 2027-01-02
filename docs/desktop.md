@@ -1,20 +1,17 @@
 # The desktop app — screens and states
 
-> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
-> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
-> proposals no longer holds; the architecture wins where they disagree.
-
 Status: built after its mockups (direction A), being tried (branch `desktop-door`). It replaced
 the v0 window, built without a spec. The door's half and its contract
 ([conversations](conversations.md) § 4, § 8) do not change, except where § 8 below says so.
 
 ## 1. Principles (each one can be checked on a screen)
 
-1. **Who speaks is clear at a glance.** Her, you, and outside content a web run, a mission or an
-   agent brought back never look alike: outside content is framed in its own colour, with its
-   label, written by the engine, above it (never her own words).
-2. **What waits for you shows from anywhere.** A decision (a post with buttons, not yet answered)
-   is counted in the sidebar's "To validate", marked on its thread, and counted on the tray icon.
+1. **Who speaks is clear at a glance.** Her, you, and what someone else wrote (an agent, improving)
+   never look alike: a post that is not hers is framed in its own colour, with its label, written
+   by the engine, above it (never her own words).
+2. **What waits for you shows from anywhere.** A decision (a post with buttons, not yet answered:
+   a question of hers, an agent's, an improving proposal) is counted in the sidebar's "To
+   validate", marked on its thread, and counted on the tray icon.
    Messages are counted per thread; only decisions reach the tray's number.
 3. **A decision stays readable after.** Once clicked, the buttons give way to what was chosen, by
    whom and when ("Yes · you, 20:14"); a decision taken at another door shows the same.
@@ -49,9 +46,9 @@ One window, two columns: the sidebar (272 px, resizable 220–360) and the threa
 - **Her message**: her square, "Assistant · 18:40", her text in full (never cut; its headline, which
   is its first line, is not shown again: it serves the notification and the sidebar), its
   buttons. Two of hers within five minutes share one header.
-- **Outside content** (a post with a label): a globe in amber instead of her square, the label
-  (which web run, mission or agent wrote it) and the hour above, the whole message in a frame
-  tinted amber.
+- **A labelled post** (an agent's message, improving's): a globe in amber instead of her square,
+  the label (which agent, or improving) and the hour above, the whole message in a frame tinted
+  amber.
   Its buttons are inside the frame.
 - **Your message**: on the right, tinted with the accent, the hour under it; its files as chips;
   "In reply to <first line>" above it when it answered one.
@@ -60,7 +57,7 @@ One window, two columns: the sidebar (272 px, resizable 220–360) and the threa
   connected) is not taken: the buttons stay, a line says why.
 - **Said in another door** (#1, mockups: the "one conversation" canvas): a copy shows the door
   beside its hour, "12:41 · on Slack"; your message written there is outlined with the accent
-  instead of tinted; a card keeps its buttons, and a click made in the other door shows as
+  instead of tinted; a post keeps its buttons, and a click made in the other door shows as
   "✓ <label> · you, <time>, on Slack". Where the conversation moves from one door to the other, a
   rule says so ("Continued on Slack", "Continued here"); her messages are grouped only within one
   door. A copy does not ring and does not count as unread.
@@ -88,8 +85,8 @@ A small sheet over the sidebar: a title field, Open. The new thread opens, empty
 
 ### 2.5 To validate
 
-The decisions waiting, oldest first, each as a card: its thread and time (and its label when it
-is outside content), its first line, its buttons, "See in the thread". Under them, the
+The decisions waiting, oldest first, each in a box: its thread and time (and its label, if it
+has one), its first line, its buttons, "See in the thread". Under them, the
 decisions taken today, one line each.
 
 ## 3. States
@@ -117,7 +114,7 @@ decisions taken today, one line each.
   it, its drafts kept, as soon as it is in the tray; it comes back in the tray. While it is open,
   it waits until it is put away.
 - **A notification** for each message of hers, unless the window is in front on that thread:
-  title = her first line, above it "Assistant · <thread>" (and its label, for outside content),
+  title = her first line, above it "Assistant · <thread>" (and its label, if it has one),
   under it "A decision is waiting · click to open" for a decision. A click opens that thread on that message.
   Buttons are never in the bubble.
 - **Several in a row** in one thread within a minute: one bubble, "3 messages in <thread>".
@@ -143,8 +140,8 @@ decisions taken today, one line each.
 ## 6. The look
 
 Direction A, chosen from the mockups: dark (`#141926` window, `#0E121B` sidebar, text `#EEF1F6`,
-second text `#A9B2C2`, third `#8C96A8`), Manrope (embedded, under its Open Font License), outside
-content in amber (`#E8A13A`), radii 8 (controls) and 12 (cards), her messages flat on the left and
+second text `#A9B2C2`, third `#8C96A8`), Manrope (embedded, under its Open Font License),
+labelled posts in amber (`#E8A13A`), radii 8 (controls) and 12 (boxes), her messages flat on the left and
 yours as tinted bubbles on the right.
 
 - **The accent is the desktop's.** The window reads `accent-color` from the desktop portal's
@@ -197,6 +194,6 @@ Not shown, and what it would take:
 - **Her name** (not done): `hello` does not carry it; the window says "Assistant".
 
 What the contract lacks, for later tickets: a decision answered at another door does not reach
-this one; "bring back" a thread put away has no command; a post does not say it is outside
-content (the window frames every post with a label, which says where it comes from) nor that it
+this one; "bring back" a thread put away has no command; a post does not say that it is not hers
+(the window frames every post with a label, which says where it comes from) nor that it
 is a fixed-time reminder (which should ring even in "do not disturb").
