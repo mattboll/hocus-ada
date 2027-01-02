@@ -29,10 +29,6 @@ import (
 // clean run reads it.
 const OutsideDir = "memory/outside"
 
-// DeskTool is the engine's tool that drives the desktop: its answer is what a run saw on the
-// screen, outside content.
-const DeskTool = "mcp__assistant__desk"
-
 // ReadTool is the engine's tool that starts a web run: on the person's words, its text comes back
 // to her, outside content (#5).
 const ReadTool = "mcp__assistant__read"
@@ -42,7 +38,7 @@ const ReadTool = "mcp__assistant__read"
 const CommandTool = "mcp__assistant__run_command"
 
 // The engine's own servers, as the operator's run names them: they read nothing from outside but
-// the desk's answer and a web run's text.
+// a web run's text.
 var engineServers = []string{"assistant", "assistant-ask"}
 
 // Call is a call as Claude Code gives it to a PreToolUse hook.
@@ -175,15 +171,11 @@ func ServerTool(name string) (server, tool string, ok bool) {
 
 // Reads says whether the call reads outside content: a file tool on a place that holds some
 // (whether it reads it or lists it), a server's tool other than the engine's unless the call names
-// one of the person's own resources on that server (read "you", § 3.2), the desk, a web run started
+// one of the person's own resources on that server (read "you", § 3.2): the desktop's included, a web run started
 // on the person's words, the web, a shell.
 // Writing a file reads nothing; editing one shows what it held.
 func Reads(p home.Paths, c Call) (bool, error) {
 	if c.Tool == "WebFetch" || c.Tool == "WebSearch" || c.Tool == "Bash" {
-		return true, nil
-	}
-	if c.Tool == DeskTool {
-		// What the desk run saw on the screen comes back to her (§ 3.10).
 		return true, nil
 	}
 	if c.Tool == CommandTool {

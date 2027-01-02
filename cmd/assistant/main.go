@@ -36,7 +36,6 @@ func commands() []command {
 		{"deposits", "the files waiting to be put in a resource: assistant deposits [folder]; assistant deposits deposit|drop <id> [folder]", cmdDeposits},
 		{"exits", "what she asks to send, change or delete, waiting for your answer: assistant exits [folder]; assistant exits do|always|drop <id> [folder]", cmdExits},
 		{"hook-mark", "the check Claude Code runs before each call of her conversation, the dream and the digest (not for people)", cmdHookMark},
-		{"hook-desk", "the check Claude Code runs before each call of a run that drives your desktop (not for people)", cmdHookDesk},
 		{"hook-exit", "the check Claude Code runs before the call you approved on a card (not for people)", cmdHookExit},
 		{"hook-after", "the record Claude Code runs after each call of her file tools and her shell (not for people)", cmdHookAfter},
 		{"access", "what she reads and where her agents work: assistant access [folder]; assistant access give <dir> [folder]; assistant access write <dir> [folder]; assistant access include <dir> <file> [folder]; assistant access remove <dir> [folder]", cmdAccess},

@@ -88,7 +88,7 @@ func TestTheServer(t *testing.T) {
 	for _, x := range cl.call("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, x.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, " ") != "read propose start_agent deposit run_command undo desk" {
+	if strings.Join(names, " ") != "read propose start_agent deposit run_command undo" {
 		t.Errorf("tools/list: %v", names)
 	}
 	if text, isErr := cl.tool("undo", map[string]any{}); !isErr || !strings.Contains(text, "not available") {
@@ -96,9 +96,6 @@ func TestTheServer(t *testing.T) {
 	}
 	if text, isErr := cl.tool("run_command", map[string]any{"name": "x"}); !isErr || !strings.Contains(text, "not available") {
 		t.Errorf("run_command without commands: %q %v", text, isErr)
-	}
-	if text, isErr := cl.tool("desk", map[string]any{}); !isErr || !strings.Contains(text, "not available") {
-		t.Errorf("desk without a desk: %q %v", text, isErr)
 	}
 	// A skill of the person's data is refused: she reads their data herself.
 	os.WriteFile(reader.SkillPath(r.Paths.Home, "sort"), []byte("description: sort\nreads: files ~/Downloads/*.pdf\nform:\n  month: month\n"), 0o600)
@@ -361,7 +358,7 @@ func TestThePermitIsTheCalls(t *testing.T) {
 	if b == "" || b != (StartAgent{Project: "app", Instruction: "fix"}).Permit() || b == (StartAgent{Project: "app"}).Permit() {
 		t.Error("the hook and the server do not name a call of start_agent alike")
 	}
-	if PermitOf(DeskTool, json.RawMessage(`{}`)) != "" || PermitOf(ReadTool, json.RawMessage(`[`)) != "" {
+	if PermitOf(UndoTool, json.RawMessage(`{}`)) != "" || PermitOf(ReadTool, json.RawMessage(`[`)) != "" {
 		t.Error("a permit for another tool, or for arguments that cannot be read")
 	}
 }

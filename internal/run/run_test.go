@@ -214,7 +214,7 @@ func TestWhoLoadsTheConnectors(t *testing.T) {
 	if c := f.Calls(t); len(c) != 1 || slices.Contains(c[0].Args, "--strict-mcp-config") || !slices.Contains(c[0].Args, "--mcp-config") {
 		t.Errorf("%+v", c)
 	}
-	for _, role := range []Role{Reader, WebReader, Dream, Agent, Desk} {
+	for _, role := range []Role{Reader, WebReader, Dream, Agent} {
 		other := op
 		other.Role = role
 		if _, err := r.Start(context.Background(), other); err == nil {

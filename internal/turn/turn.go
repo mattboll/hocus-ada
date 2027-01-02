@@ -322,8 +322,8 @@ func (t *Turns) operator(ctx context.Context, th thread.Thread, msgs []Msg, else
 		}
 		sb.WriteString(m.Text + files(t.Paths.Home, m.Files) + "\n\n")
 	}
-	// A desk run of this turn drives the desktop on these words, as they wrote them (§ 3.10), and a
-	// web run of this turn gets them as its brief (§ 3.3); no other turn has them.
+	// A web run or an agent of this turn gets these words, as they wrote them, as its brief
+	// (§ 3.3, § 3.6); no other turn has them.
 	var words []string
 	for _, m := range msgs {
 		words = append(words, m.Text)

@@ -98,6 +98,9 @@ from working:
   (a mail client, a messaging app, a bank's site), and the desktop shows each action before it
   happens. **[guaranteed]** by the desktop for marked applications; **[instructed]** elsewhere.
   Marked by default: every application that can send or pay, as the desktop lists them.
+- **Built (#25)**, the engine's side: her run loads the desktop and calls its allowed tools at any
+  mark, each call marking her; the desk run, its role and `hook-desk` are gone (architecture
+  § 3.10). The desktop's default list of marked applications is the desktop's to ship.
 - **Keep by default.** A tool that changes only the person's own accounts, and says so
   (`readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`), is classed keep with a
   rule drawn from its input schema: a string a text, an enum, number or date a value, an id a

@@ -126,7 +126,7 @@ func (r *Rights) checkDesktop(p *Proposal) error {
 		return fmt.Errorf("%q is not a server of mcp.json: propose it first (kind: server)", d.Server)
 	}
 	if len(d.Tools) == 0 {
-		return errors.New("name the tools a desk run may use")
+		return errors.New("name the desktop's tools she may call")
 	}
 	now, err := r.list(d.Server)
 	if err != nil {

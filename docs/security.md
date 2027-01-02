@@ -9,7 +9,7 @@ The underlying principle: **what matters is held by code or by Claude Code, not 
 goodwill.** A model can be fooled. Instructions reduce the risk; mechanisms bound it.
 
 This note follows [architecture](architecture.md), which is the source of truth: the roles (the
-engine, her, web runs, the dream, agents, the desk run), the invariants (I1 to I25) and the flows. When
+engine, her, web runs, the dream, agents), the invariants (I1 to I25) and the flows. When
 the two disagree, the architecture wins. Each rule carries a marker, as defined there:
 **[guaranteed]** (held by code), **[instructed]** (held only by a prompt), **[hoped]** (expected
 from a strong model, without any rule), **[attested]** (held by your word, on a click).
@@ -267,8 +267,8 @@ sessions nor her rules (I18).
 Described in [memory](memory.md):
 
 - **Two memories.** Outside text is kept only where touched runs read it: `memory/outside/`, and
-  the marked entries of your journal (I14). A clean run (a new thread, the dream, the digest, a
-  desk run) loads none of it. What a mail says reaches her clean memory only through your
+  the marked entries of your journal (I14). A clean run (a new thread, the dream, the digest)
+  loads none of it. What a mail says reaches her clean memory only through your
   words, in a new thread. **[guaranteed]**
 - **The outside journal** (what web runs read and wrote, what they told you, servers' answers, keep
   calls) lives outside her folder, in its own git repository, out of every run's reach, reading
