@@ -257,8 +257,18 @@ func TestHerTurnIsAConversation(t *testing.T) {
 	if err := json.Unmarshal([]byte(c.Settings), &s); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Hooks) != 0 || s.Sandbox.Enabled || len(s.Permissions.Deny) != 0 || s.Permissions.DefaultMode != "auto" || s.AutoMemoryEnabled {
+	if s.Sandbox.Enabled || len(s.Permissions.Deny) != 0 || s.Permissions.DefaultMode != "auto" || s.AutoMemoryEnabled {
 		t.Errorf("her settings: %s", c.Settings)
+	}
+	// Her only hooks: the copies around her file tools, that make her changes undoable (§ 5.6).
+	for _, event := range []string{"PreToolUse", "PostToolUse"} {
+		hs := s.Hooks[event]
+		if len(hs) != 1 || hs[0].Matcher != run.FileMatcher || !strings.Contains(hs[0].Hooks[0].Command, "hook-") {
+			t.Errorf("%s hooks: %+v", event, hs)
+		}
+	}
+	if len(s.Hooks) != 2 {
+		t.Errorf("her hooks: %+v", s.Hooks)
 	}
 	path, _ := c.Flag("--mcp-config")
 	b, _ := os.ReadFile(path)

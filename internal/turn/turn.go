@@ -31,6 +31,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // Late is how old a message must be to be marked as read late.
@@ -475,8 +476,19 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 	if err != nil {
 		return err
 	}
+	// What her file tools change outside her folder is kept under the turn's name, to be taken
+	// back (§ 5.6).
+	turnID := undo.NewTurn(now)
+	before, err := undo.HookCommand(t.Paths.Engine, t.Paths.Home, "hook-before", th.Name, sess.ID, turnID)
+	if err != nil {
+		return err
+	}
+	after, err := undo.HookCommand(t.Paths.Engine, t.Paths.Home, "hook-after", th.Name, sess.ID, turnID)
+	if err != nil {
+		return err
+	}
 	spec := run.Spec{
-		Kind: "conversation", Role: run.Operator, Auto: true, Prompt: sb.String(),
+		Kind: "conversation", Role: run.Operator, Auto: true, Prompt: sb.String(), Hook: before, After: after,
 		Connectors:    true,
 		MaxTurns:      MaxTurns,
 		Timeout:       Timeout,

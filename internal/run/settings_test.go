@@ -413,3 +413,17 @@ func TestHerShellsSandbox(t *testing.T) {
 		t.Errorf("a web reader: %+v %v", w.Sandbox, err)
 	}
 }
+
+// Claude Code ignores a settings file it cannot validate, its hooks included: no list of the
+// settings of a run in auto mode is null.
+func TestAutoSettingsHaveNoNull(t *testing.T) {
+	for _, s := range []Settings{AutoSettings("", ""), AutoSettings("b", "a")} {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "null") {
+			t.Errorf("a null in %s", b)
+		}
+	}
+}

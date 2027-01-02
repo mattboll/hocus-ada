@@ -85,41 +85,71 @@ func undoBefore(p home.Paths, c home.Config, threadName, turn string, call mark.
 	return ""
 }
 
-// cmdHookAfter is the hook Claude Code runs after each call of her file tools and her shell: it
-// records what the call changed in the folders given for writing, under its turn, and writes each
-// change in the outside journal (#22). It never refuses: the call already ran.
-func cmdHookAfter(args []string, _, errOut io.Writer) int {
-	if len(args) != 4 || !door.ValidThread(args[1]) || !mark.ValidSession(args[2]) || !undo.ValidTurn(args[3]) {
-		fmt.Fprintln(errOut, "usage: assistant hook-after <folder> <thread> <session> <turn>, the call on standard input")
-		return 1
+// keeps says whether undo keeps a copy of path: outside her folder, which has its own history,
+// and outside the engine's state (docs/architecture.md § 5.6).
+func keeps(p home.Paths, path string) bool {
+	return path != "" && !undo.Within(path, undo.Resolve(p.Home)) && !undo.Within(path, undo.Resolve(p.State))
+}
+
+// hookCall reads the hook's arguments and the call on its standard input.
+func hookCall(name string, args []string, errOut io.Writer) (home.Paths, undo.Call, bool) {
+	if len(args) != 4 || !door.ValidThread(args[1]) || !undo.ValidSession(args[2]) || !undo.ValidTurn(args[3]) {
+		fmt.Fprintf(errOut, "usage: assistant %s <folder> <thread> <session> <turn>, the call on standard input\n", name)
+		return home.Paths{}, undo.Call{}, false
 	}
-	p, c, err := open(args[0])
+	p, _, err := open(args[0])
 	if err != nil {
 		fmt.Fprintln(errOut, "the engine could not open her folder")
-		return 1
+		return p, undo.Call{}, false
 	}
 	input, err := io.ReadAll(io.LimitReader(stdin, 4<<20))
 	if err != nil {
 		fmt.Fprintln(errOut, "the engine could not read the call")
-		return 1
+		return p, undo.Call{}, false
 	}
-	call, err := mark.ParseCall(input)
+	call, err := undo.ParseCall(input)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
+		return p, undo.Call{}, false
+	}
+	return p, call, true
+}
+
+// cmdHookBefore is the hook Claude Code runs before each call of her file tools: it keeps what the
+// file outside her folder holds, under the turn, to be taken back. A call whose copy could not be
+// kept does not run (G5).
+func cmdHookBefore(args []string, _, errOut io.Writer) int {
+	p, call, ok := hookCall("hook-before", args, errOut)
+	if !ok {
 		return 1
 	}
-	s := undoStore(p)
-	var changes []undo.Change
-	switch {
-	case call.Tool == "Bash":
-		folders, ferr := s.ShellFolders(args[3])
-		err = ferr
-		if ferr == nil && len(folders) > 0 {
-			changes, err = s.AfterShell(folders, skipSecrets(writable(p, c)))
-		}
-	case writeTools[call.Tool] && call.ID != "":
-		changes, err = s.AfterFile(call.ID)
+	t := call.Target(p.Home)
+	if !keeps(p, t) {
+		return 0
 	}
+	if call.ID == "" {
+		fmt.Fprintln(errOut, "The engine refuses: it keeps a copy of "+t+" before you change it, and this call has no id to keep it under.")
+		return 2
+	}
+	if err := undoStore(p).BeforeFile(call.ID, "/", t, args[3], args[1]); err != nil {
+		fmt.Fprintln(errOut, "The engine refuses: it could not keep a copy of "+t+" before you change it ("+err.Error()+"). Nothing was changed.")
+		return 2
+	}
+	return 0
+}
+
+// cmdHookAfter is the hook Claude Code runs after each call of her file tools: it records what the
+// call changed outside her folder, under its turn, and writes each change in your journal. It
+// never refuses: the call already ran.
+func cmdHookAfter(args []string, _, errOut io.Writer) int {
+	p, call, ok := hookCall("hook-after", args, errOut)
+	if !ok {
+		return 1
+	}
+	if !undo.FileTools[call.Tool] || call.ID == "" {
+		return 0
+	}
+	changes, err := undoStore(p).AfterFile(call.ID)
 	if jerr := journalChanges(p, changes); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
@@ -130,17 +160,13 @@ func cmdHookAfter(args []string, _, errOut io.Writer) int {
 	return 0
 }
 
-// journalChanges writes each change in the outside journal, with its turn.
+// journalChanges writes each change in your journal, with its turn.
 func journalChanges(p home.Paths, cs []undo.Change) error {
-	if len(cs) == 0 {
-		return nil
-	}
-	o := journal.OpenOutside(p)
+	y := journal.OpenYours(p)
 	var errs []error
 	for _, ch := range cs {
-		errs = append(errs, o.Append(ch.At, "file · "+ch.Thread, ch.Turn+" "+ch.What()+" "+ch.Path))
+		errs = append(errs, y.Append(ch.At, "file · "+ch.Thread, ch.Turn+" "+ch.What()+" "+ch.Path))
 	}
-	errs = append(errs, o.Commit("her changes to the person's folders"))
 	return errors.Join(errs...)
 }
 
@@ -154,18 +180,10 @@ func turnLines(t undo.Turn) string {
 	return b.String()
 }
 
-// undoTurn takes a turn back, writing only in the folders given for writing now; what it put back
-// is kept under a turn of its own, to be taken back too. It returns what to tell.
+// undoTurn takes a turn back, writing only outside her folder and the engine's state; what it put
+// back is kept under a turn of its own, to be taken back too. It returns what to tell.
 func undoTurn(p home.Paths, c home.Config, id, threadName string) (string, error) {
-	gs := writable(p, c)
-	may := func(path string) bool {
-		for _, g := range gs {
-			if within(path, g.Path) && !g.SecretName(path) {
-				return true
-			}
-		}
-		return false
-	}
+	may := func(path string) bool { return keeps(p, path) }
 	back := undo.NewTurn(time.Now())
 	o, err := undoStore(p).Undo(id, back, threadName, may)
 	if jerr := journalChanges(p, o.Back); jerr != nil {
