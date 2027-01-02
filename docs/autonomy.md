@@ -113,7 +113,8 @@ from working:
   can make. **[instructed]**
 - **Built (#20)**: a server's classes are drawn from its hints and applied without a card when its
   read tools say they reach nothing beyond it (architecture § 8). No table of known servers was
-  needed: the servers met so far say what their tools do.
+  needed: the servers met so far say what their tools do. The card of a tool without hints offers
+  "Do it, and from now on without asking", which classes it keep with the rule the card shows.
 - **Built (#19)**: a server of `mcp.json` (`kind: server`) and the desktop (`kind: desktop`) are
   proposals. Write access and commands come as proposals with their tickets (#23, #24).
 - **A new server classes itself.** When a server is added, the engine applies the classes its

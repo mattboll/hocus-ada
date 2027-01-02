@@ -558,6 +558,53 @@ func TestAlwaysApprovesTheNewDestinations(t *testing.T) {
 	}
 }
 
+// TestAlwaysKeepsASilentTool checks the card of an exit tool its server says nothing of (#20):
+// it offers to make the call and keep the tool with the rule shown; the click writes that class
+// and rule in settings/tools.json, committed, and makes the call; a tool no longer an exit is
+// left as it is.
+func TestAlwaysKeepsASilentTool(t *testing.T) {
+	x, fc, ps := folder(t, fakeclaude.Script{Result: "DONE Sent.", Sleep: "300ms"})
+	rule := tools.KeepRule{"to": tools.Text, "subject": tools.Text, "body": tools.Text}
+	// A card with new destinations offers those, not the tool's class.
+	withNew, _ := x.StopWith(bike, "mail", "send", tools.Exit, json.RawMessage(`{"to": "bob@example.com", "body": "Hi"}`),
+		[]destination.One{{Address: "bob@example.com"}}, rule)
+	if withNew.Always != nil {
+		t.Errorf("a card with new destinations: %+v", withNew)
+	}
+	rec, err := x.StopWith(bike, "mail", "send", tools.Exit, json.RawMessage(mail), nil, rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := ps.last()
+	if len(card.Buttons) != 3 || card.Buttons[1].Choice != ChoiceAlways || card.Buttons[1].Label != "Do it, and from now on without asking" ||
+		!strings.Contains(card.Text, "body (plain text), subject (plain text), to (plain text)") ||
+		!strings.Contains(card.Answer, "assistant exits always "+rec.ID) {
+		t.Errorf("the card: %+v", card)
+	}
+	ok, err, why := decide(t, x, rec.ID, ChoiceAlways, "mcp__mail__send", json.RawMessage(mail))
+	if !ok || err != nil || why != "" {
+		t.Fatalf("%v %v %q", ok, err, why)
+	}
+	if got, _ := x.Get(rec.ID); got.State != Done || len(fc.Calls(t)) != 1 {
+		t.Errorf("%s, %d runs", got.State, len(fc.Calls(t)))
+	}
+	c, err := tools.Load(x.Paths.Home)
+	if err != nil || c["mail"].Tools["send"] != tools.Keep || c["mail"].Keep["send"].String() != rule.String() || c["mail"].Tools["label"] != tools.Keep {
+		t.Errorf("%+v %v", c["mail"], err)
+	}
+	if out, _ := exec.Command("git", "-C", x.Paths.Home, "log", "--format=%s").Output(); !strings.Contains(string(out), "mail · send kept on the person's word") {
+		t.Errorf("not committed: %s", out)
+	}
+	// The tool is no longer an exit: always changes nothing, and makes nothing.
+	again, _ := x.StopWith(bike, "mail", "send", tools.Exit, json.RawMessage(`{"to": "eve@example.com"}`), nil, rule)
+	if _, err, _ := decide(t, x, again.ID, ChoiceAlways, "", nil); err == nil || len(fc.Calls(t)) != 1 {
+		t.Errorf("always on a tool no longer an exit: %v, %d runs", err, len(fc.Calls(t)))
+	}
+	if got, _ := x.Get(again.ID); got.State != Waiting {
+		t.Errorf("the card is %s, not waiting", got.State)
+	}
+}
+
 // TestAnAgentInstructionOfHersStartsOnTheClick checks the card of an agent's instruction she
 // wrote herself (§ 3.6): shown whole, nothing started before the click, started on Start with
 // exactly those arguments, and she learns the agent's id.

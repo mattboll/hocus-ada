@@ -208,7 +208,8 @@ func stopExit(p home.Paths, c home.Config, threadName string, call mark.Call, er
 			}
 		}
 	}
-	rec, err := exit.New(p, c, func(cmd door.Command) { outbox.Put(cmd) }).StopNew(th, server, tool, class, call.Input, unapproved)
+	rec, err := exit.New(p, c, func(cmd door.Command) { outbox.Put(cmd) }).StopWith(th, server, tool, class, call.Input, unapproved,
+		alwaysRule(p, cl[server], server, tool, class, call.Input))
 	if err != nil {
 		fmt.Fprintf(errOut, "The engine refuses this call: %v.\n", err)
 		return 2, true
@@ -221,6 +222,28 @@ func stopExit(p home.Paths, c home.Config, threadName string, call mark.Call, er
 		"whole, as a card (%s); nothing is done until they click, and you are told the outcome at once after. "+
 		"Tell them in one line what you put to them; do not make the call again.\n", server, tool, class, why, rec.ID)
 	return 2, true
+}
+
+// alwaysRule is the rule an exit tool its server says nothing of would be kept with on the
+// person's "always" (#20), when that rule covers this call; nil otherwise. A tool of mcp.json is
+// known from the engine's copy of its server's last listing: one it has no copy of gets no
+// "always".
+func alwaysRule(p home.Paths, s tools.Server, server, tool string, class tools.Class, args json.RawMessage) tools.KeepRule {
+	if class != tools.Exit || s.Keep[tool] != nil {
+		return nil
+	}
+	t, ok := tools.Tool{Name: tool, Silent: true}, true
+	if !tools.IsConnector(server) {
+		t, ok = tools.Listed(p.State, server, tool)
+	}
+	if !ok {
+		return nil
+	}
+	rule, ok := tools.AlwaysRule(t, args)
+	if !ok || keepCovers(p, tools.Server{Keep: map[string]tools.KeepRule{tool: rule}}, server, tool, args) != nil {
+		return nil
+	}
+	return rule
 }
 
 // keepCovers says whether the keep rule of server's tool covers a call: nil, or what it does not.

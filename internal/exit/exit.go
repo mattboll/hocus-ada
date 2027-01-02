@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -71,7 +72,9 @@ const (
 	ChoiceDo   = "do"
 	ChoiceDrop = "drop"
 	// ChoiceAlways makes the call and approves its new destinations, so the next call to them
-	// goes without a click (§ 3.5).
+	// goes without a click (§ 3.5); on the card of a tool its server says nothing of, it makes the
+	// call and classes the tool keep with the card's rule, so the next calls it covers go without
+	// a click (#20).
 	ChoiceAlways = "always"
 )
 
@@ -95,6 +98,9 @@ type Record struct {
 	// New are the call's destinations the person has not approved, when the engine knows them
 	// all: the card offers to approve them with the call.
 	New []destination.One `json:"new,omitempty"`
+	// Always is the rule the person's "always" gives the tool, when its server says nothing of
+	// it: keep, so that the next calls the rule covers go without a card (#20).
+	Always tools.KeepRule `json:"always,omitzero"`
 }
 
 // Rule is the call's tool as Claude Code names it.
@@ -161,6 +167,12 @@ func (x *Exits) Stop(th thread.Thread, server, tool string, class tools.Class, a
 // StopNew is Stop for a call whose destinations the engine knows, unapproved the new ones: its
 // card offers to make the call and approve them.
 func (x *Exits) StopNew(th thread.Thread, server, tool string, class tools.Class, args json.RawMessage, unapproved []destination.One) (Record, error) {
+	return x.StopWith(th, server, tool, class, args, unapproved, nil)
+}
+
+// StopWith is StopNew for an exit tool its server says nothing of, too: with always, the rule the
+// tool would be kept with, its card offers to make the call and keep the tool so (#20).
+func (x *Exits) StopWith(th thread.Thread, server, tool string, class tools.Class, args json.RawMessage, unapproved []destination.One, always tools.KeepRule) (Record, error) {
 	if !Stops(class) {
 		return Record{}, fmt.Errorf("a %s call is not stopped", class)
 	}
@@ -173,6 +185,9 @@ func (x *Exits) StopNew(th thread.Thread, server, tool string, class tools.Class
 	}
 	rec := Record{ID: thread.NewPostID(), Thread: th.Name, Title: th.Title, Server: server, Tool: tool,
 		Class: class, Args: args, State: Waiting, Created: x.now(), New: unapproved}
+	if class == tools.Exit && len(unapproved) == 0 && always != nil {
+		rec.Always = always
+	}
 	again := false
 	err = x.update(func(all map[string]*Record) error {
 		for _, q := range all {
@@ -226,14 +241,21 @@ func (x *Exits) post(rec Record, block string, notes []string) {
 	text := head + "\n\n"
 	answer := say.Say(lang, "exit_without_buttons", rec.ID)
 	buttons := []door.Button{{Choice: ChoiceDo, Label: say.Say(lang, "exit_do_"+rec.what()), Style: style(rec.Class)}}
-	if len(rec.New) > 0 {
+	switch {
+	case len(rec.New) > 0:
 		text += newNote(lang, rec.New) + "\n\n"
 		answer = say.Say(lang, "exit_without_buttons_always", rec.ID)
 		buttons = append(buttons, door.Button{Choice: ChoiceAlways, Label: say.Say(lang, "exit_do_always")})
+	case rec.Always != nil:
+		answer = say.Say(lang, "exit_without_buttons_keep", rec.ID)
+		buttons = append(buttons, door.Button{Choice: ChoiceAlways, Label: say.Say(lang, "exit_do_keep_always")})
 	}
 	text += fenced(block)
 	if len(notes) > 0 {
 		text += "\n\n" + strings.Join(notes, "\n")
+	}
+	if rec.Always != nil {
+		text += "\n\n" + say.Say(lang, "exit_keep_note", serverName(x.Paths.Home, rec.Server), rec.Tool, ruleShown(lang, rec.Always))
 	}
 	buttons = append(buttons, door.Button{Choice: ChoiceDrop, Label: say.Say(lang, "exit_drop")})
 	x.Post(door.Command{Type: door.Post, ID: rec.ID, Ask: rec.ID, Thread: rec.Thread, Title: rec.Title,
@@ -366,9 +388,25 @@ func (x *Exits) Decide(ctx context.Context, id, choice string) (bool, error) {
 		defer unlock()
 	}
 	if choice == ChoiceAlways {
-		if len(rec.New) > 0 {
+		switch {
+		case len(rec.New) > 0:
 			if err := x.approve(rec); err != nil {
 				x.close(rec, Waiting)
+				return true, err
+			}
+		case rec.Always != nil:
+			if err := x.keep(rec); err != nil {
+				x.close(rec, Waiting)
+				return true, err
+			}
+			// The call is made as the tool is classified now: keep.
+			rec.Class = tools.Keep
+			if err := x.update(func(all map[string]*Record) error {
+				if q, ok := all[rec.ID]; ok {
+					q.Class = tools.Keep
+				}
+				return nil
+			}); err != nil {
 				return true, err
 			}
 		}
@@ -428,6 +466,62 @@ func (x *Exits) approve(rec Record) error {
 		return err
 	}
 	return journal.Git(x.Paths.Home, "commit", "-q", "-m", "destinations: "+destination.Names(rec.New)+" approved", "--", destination.File)
+}
+
+// keep classes the call's tool keep with the card's rule in settings/tools.json, on the person's
+// click, and commits it in her folder (#20). It refuses when the tool is no longer an exit: the
+// card was made for that class.
+func (x *Exits) keep(rec Record) error {
+	c, err := tools.Load(x.Paths.Home)
+	if err != nil {
+		return err
+	}
+	s, ok := c[rec.Server]
+	if !ok || s.Family != tools.Data || s.Tools[rec.Tool] != tools.Exit || s.Keep[rec.Tool] != nil {
+		return fmt.Errorf("%s · %s is no longer classified as the card was made for: nothing changed", rec.Server, rec.Tool)
+	}
+	s.Tools = maps.Clone(s.Tools)
+	s.Tools[rec.Tool] = tools.Keep
+	s.Keep = maps.Clone(s.Keep)
+	if s.Keep == nil {
+		s.Keep = map[string]tools.KeepRule{}
+	}
+	s.Keep[rec.Tool] = rec.Always
+	if err := s.Check(); err != nil {
+		return err
+	}
+	path := filepath.Join(x.Paths.Home, tools.File)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", []byte(c.With(rec.Server, s).Text()), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		return err
+	}
+	if err := journal.Git(x.Paths.Home, "add", "--", tools.File); err != nil {
+		return err
+	}
+	return journal.Git(x.Paths.Home, "commit", "-q", "-m", "rights: "+rec.Server+" · "+rec.Tool+" kept on the person's word", "--", tools.File)
+}
+
+// ruleShown is a keep rule as a card shows it: each argument and what it may hold, or that the
+// tool has none.
+func ruleShown(lang string, r tools.KeepRule) string {
+	if len(r) == 0 {
+		return say.Say(lang, "exit_keep_no_argument")
+	}
+	keys := make([]string, 0, len(r))
+	for a := range r {
+		keys = append(keys, a)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, a := range keys {
+		parts[i] = a + " (" + say.Say(lang, "exit_keep_kind_"+string(r[a])) + ")"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // engine makes the engine's own call of a card the person clicked: a web run on its brief, or an

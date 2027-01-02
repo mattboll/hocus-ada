@@ -75,6 +75,9 @@ func cmdExits(args []string, out, errOut io.Writer) int {
 		if len(rec.New) > 0 {
 			fmt.Fprintf(out, "not approved yet: %s\n", destination.Names(rec.New))
 		}
+		if rec.Always != nil {
+			fmt.Fprintf(out, "always: keeps the tool, from now on without asking (%s)\n", rec.Always)
+		}
 		return 0
 	}
 	if len(args) > 0 && (args[0] == exit.ChoiceDo || args[0] == exit.ChoiceAlways || args[0] == exit.ChoiceDrop) {
@@ -128,6 +131,9 @@ func cmdExits(args []string, out, errOut io.Writer) int {
 		if len(r.New) > 0 {
 			fmt.Fprintf(out, "  not approved yet: %s\n  assistant exits do %s   or   assistant exits always %s   or   assistant exits drop %s\n",
 				destination.Names(r.New), r.ID, r.ID, r.ID)
+		} else if r.Always != nil {
+			fmt.Fprintf(out, "  always: from now on without asking (%s)\n  assistant exits do %s   or   assistant exits always %s   or   assistant exits drop %s\n",
+				r.Always, r.ID, r.ID, r.ID)
 		} else {
 			fmt.Fprintf(out, "  assistant exits do %s   or   assistant exits drop %s\n", r.ID, r.ID)
 		}
