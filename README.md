@@ -11,11 +11,10 @@ Claude subscription, through Claude Code: no API key.
   tells you at the right time, by a notification. Most days: nothing.
 - **She keeps the missions** you give her, and sets reminders.
 - **She imagines**: once a week, ideas on the topics you approved for it.
-- **Nothing leaves without you**: she reads your mail, files and documents herself; what she
-  reads marks her, and anything that would carry something out is stopped and shown to you
-  whole, made only on your click, unless every destination is one you approved. The open web is
-  read by web runs, on your words or a brief you clicked, which write to you, never to her. Her rules (skills, lists, settings) change only on your click, and Claude Code's sandbox
-  holds every run ([architecture](docs/architecture.md), [security](docs/security.md)).
+- **She does what a Claude conversation does, and more**: her turns are Claude Code in auto
+  mode, with the shell, the web, your MCP servers and connectors, and hers. On her own (a
+  reminder, a routine, a mail you labelled) she prepares, and asks before sending anything in your
+  name or paying ([architecture](docs/architecture.md), [security](docs/security.md)).
 
 Nothing specific to anyone is written in the project: everything she knows, she learned from you,
 and it lives in your own folder. She speaks your language; the project's code, prompts and docs
@@ -183,7 +182,7 @@ applications.
 - `doors/desktop/`: the desktop app's door; its window (Fyne) is a module of its own,
   `doors/desktop/assistant-door-desktop/`.
 - `docs/`: the design. [Architecture](docs/architecture.md), [security](docs/security.md),
-  [memory](docs/memory.md), [talking to her](docs/conversations.md), [the desktop app](docs/desktop.md), [autonomy](docs/autonomy.md).
+  [memory](docs/memory.md), [talking to her](docs/conversations.md), [the desktop app](docs/desktop.md).
 - `packaging/`: the Debian package (`deb.sh`, `nfpm.yaml`, the window's desktop entry).
 - `internal/anticheat`: what the engine may not hold. Its words are kept outside the repository,
   which would publish them: a file named by `HOCUS_ADA_FORBIDDEN_WORDS`, a secret in CI.

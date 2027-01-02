@@ -16,21 +16,22 @@ their MCP servers.
 Read, in this order: [README.md](README.md), [docs/architecture.md](docs/architecture.md) (the
 roles, the invariants, the data and the flows), [docs/security.md](docs/security.md), then the
 note of what you work on ([memory](docs/memory.md), [conversations](docs/conversations.md),
-[the desktop app](docs/desktop.md), [autonomy](docs/autonomy.md)). Her
+[the desktop app](docs/desktop.md)). Her
 persona is `internal/prompt/core.md`, with a part per role beside it.
 
 ## How we work
 
 - **Nothing is built before its design is accepted** by the maintainer: docs/architecture.md,
   then a ticket (a GitHub issue) with its spec for each piece of work.
-- **Security is held by code or by Claude Code, never by the model's goodwill**
-  (docs/security.md). A rule that only a prompt holds is written as such (`[instructed]`), not
-  claimed as a guarantee (`[guaranteed]`).
-- **Nothing leaves without the person, and what a run has read decides what it may do**
-  (docs/architecture.md § 1): every exit is stopped, shown whole on a card and made by code on their
-  click, unless every destination is approved; a run that read outside content writes only
-  `memory/outside/`, nothing outside her folder, and gives no words of its own to an agent or to
-  the web.
+- **She is a Claude conversation of the person's, with more** (docs/architecture.md § 0): never
+  design her to do less than their own Claude Code conversation in auto mode. Every card, click,
+  command or file edit asked of the person is a cost to cut, not a safe default. She depends on no
+  other project for her safety (hocus-panda and hocus-owl are MCP servers like any), and nothing
+  done for her may constrain other agents.
+- **On her own** (a turn the person did not start), she does not send in their name, pay, commit
+  them or destroy what cannot be undone: she asks (docs/architecture.md § 3).
+- **Say what holds each rule** (docs/security.md): `[guaranteed]` (the engine's code),
+  `[auto mode]` (Claude Code's classifier), `[instructed]` (a prompt only); never claim more.
 - **The anti-cheat rule**: nothing specific to a person or a scene enters the engine
   (`cmd/`, `internal/`, `doors/`), nor, the repository being public, anything it tracks (the
   license names its author). The words are kept outside the repository, which would publish
