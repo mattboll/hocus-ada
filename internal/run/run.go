@@ -46,9 +46,10 @@ type Session struct {
 type Spec struct {
 	Kind string // run kind, for the model, the costs and the logs
 	Role Role   // what the floor and the prompt depend on
-	// Auto is her turn as a Claude conversation of the person's (docs/architecture.md § 2):
-	// Claude Code's auto mode, every built-in tool, no floor, no sandbox, no hook; the account's
-	// connectors and the servers of MCPConfig.
+	// Auto is her turn as a Claude conversation of the person's (docs/architecture.md § 2), or an
+	// agent as one of their own sessions (§ 5.4): Claude Code's auto mode, every built-in tool, no
+	// floor, no sandbox, no hook; the servers of MCPConfig, and the account's connectors with
+	// Connectors.
 	Auto           bool
 	Prompt         string   // sent on standard input
 	Tools          []string // the tools Claude Code loads; none when empty
@@ -125,8 +126,8 @@ func (s Spec) check() error {
 		return errors.New("only the operator, a depositor, a steward or an exit loads the account's connectors, and only the operator with servers of its own")
 	case s.Role == Composer && (len(s.Tools) > 0 || len(s.Allow) > 0 || s.MCPConfig != "" || s.Connectors || len(s.AllowedDomains) > 0):
 		return errors.New("a run that writes a brief has no tool, no server and no network")
-	case s.Auto && s.Role != Operator:
-		return errors.New("only her turn runs in auto mode")
+	case s.Auto && s.Role != Operator && s.Role != Agent:
+		return errors.New("only her turn and an agent run in auto mode")
 	case s.Connectors && s.Role == Operator && s.Hook == "" && !s.Auto:
 		return errors.New("the operator loads the account's connectors only with the engine's hook")
 	}
@@ -263,7 +264,7 @@ func (r *Runner) args(s Spec, tmp string) []string {
 	} else if model := r.Config.Model(s.Kind); model != "" {
 		a = append(a, "--model", model)
 	}
-	if !s.Connectors && !s.Auto {
+	if !s.Connectors {
 		a = append(a, "--strict-mcp-config")
 	}
 	if s.MCPConfig != "" {

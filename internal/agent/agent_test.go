@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -102,8 +103,6 @@ func TestStartIsRefusedWithoutAProjectReadyForIt(t *testing.T) {
 
 func TestAnAgentsRun(t *testing.T) {
 	w := setup(t, fakeclaude.Script{Result: "Pushed fix/x and opened a pull request.\nThe tests pass.", CostUSD: 0.4})
-	// A file that holds a secret, by its content (#3): neither read nor changed.
-	os.WriteFile(filepath.Join(w.work, "notes.txt"), []byte("token: gh"+"p_"+strings.Repeat("a1", 18)), 0o600)
 	rec, err := w.a.Start(bike, "app", "Fix the failing test on the parser.")
 	if err != nil || len(w.started) != 1 || w.started[0] != rec.ID || rec.State != Running {
 		t.Fatalf("%+v %v %v", rec, err, w.started)
@@ -122,26 +121,29 @@ func TestAnAgentsRun(t *testing.T) {
 	if c.Dir != w.work || c.Stdin != "Fix the failing test on the parser." {
 		t.Errorf("dir %q, stdin %q", c.Dir, c.Stdin)
 	}
+	// One of the person's own sessions, in auto mode (docs/architecture.md § 5.4).
 	for flag, want := range map[string]string{"--max-turns": "5", "--max-budget-usd": "1.00", "--session-id": rec.Session,
-		"--permission-prompt-tool": door.AskTool} {
+		"--permission-mode": "auto"} {
 		if got, _ := c.Flag(flag); got != want {
 			t.Errorf("%s: %q, want %q", flag, got, want)
 		}
 	}
-	mcp, _ := c.Flag("--mcp-config")
-	if b, _ := os.ReadFile(mcp); !strings.Contains(string(b), `"--agent"`) || !strings.Contains(string(b), rec.ID) {
-		t.Errorf("the approval tool is not told the agent: %s", b)
+	for _, flag := range []string{"--tools", "--allowedTools", "--permission-prompt-tool", "--mcp-config"} {
+		if slices.Contains(c.Args, flag) {
+			t.Errorf("the agent is restricted by %s: %v", flag, c.Args)
+		}
+	}
+	if !slices.Contains(c.Args, "--strict-mcp-config") {
+		t.Error("the agent loads the account's connectors")
 	}
 	if c.Getenv("GH_TOKEN") != "ghp_PROJECT" || c.Getenv("CLAUDE_CONFIG_DIR") != w.a.Paths.Transcripts {
 		t.Errorf("env: GH_TOKEN %q, CLAUDE_CONFIG_DIR %q", c.Getenv("GH_TOKEN"), c.Getenv("CLAUDE_CONFIG_DIR"))
 	}
-	if !strings.Contains(c.Prompt, "You are an agent") || !strings.Contains(c.Settings, `"autoAllowBashIfSandboxed": false`) ||
-		!strings.Contains(c.Settings, "Bash(go test:*)") || !strings.Contains(c.Settings, "/**/.env)") || !strings.Contains(c.Settings, `"Edit(/`) ||
-		!strings.Contains(c.Settings, `/notes.txt)"`) || !strings.Contains(c.Settings, `"Edit(/`+realWork(t, w.work)+`/notes.txt)"`) {
+	if !strings.Contains(c.Prompt, "You are an agent") || !strings.Contains(c.Settings, `"defaultMode": "auto"`) {
 		t.Errorf("prompt or settings:\n%s", c.Settings)
 	}
 	p := w.lastPost()
-	if p.Thread != "bike" || p.Label != "The agent of app · from outside" || !strings.Contains(p.Text, "opened a pull request") {
+	if p.Thread != "bike" || p.Label != "The agent of app" || !strings.Contains(p.Text, "opened a pull request") {
 		t.Errorf("its last message: %+v", p)
 	}
 	got, _ := w.a.Get(rec.ID)
