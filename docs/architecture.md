@@ -1072,8 +1072,15 @@ proposal is a card, and the family is yours to say. A server classified exactly 
 proposed it before keep was drawn from the hints, accepted as it was, is classified again the same
 way; one you corrected is yours and never touched. You correct a class by telling her: she proposes
 the correction. **[guaranteed]** for when the engine classifies alone; what a tool does is what its
-server says, as before. A tool without hints stays an exit; offering "always" on its first card,
-which would class it keep, is still to come.
+server says, as before. A tool without hints stays an exit. Its card offers a third button, "Do
+it, and from now on without asking" (`assistant exits always <id>`), when the call has no
+destination to approve: on that click the engine classes the tool keep, with a rule on every
+argument of its schema (`text` for those that hold text, `value` for the others; for a
+connector's tool, whose schema is not known, on the arguments of the call), commits it in
+`settings/tools.json`, then makes the call. The card shows that rule in words before the click.
+The engine knows what a server says of its tools from its copy of the server's last listing
+(`listed/` in its state, written at each listing): a tool it has no copy of, or one whose rule
+would not cover the call, gets no such button. **[guaranteed]**
 
 | Class | What it is | Examples | Your click |
 |---|---|---|---|

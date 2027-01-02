@@ -640,7 +640,107 @@ func (l Lister) List(ctx context.Context, server string) ([]Tool, error) {
 			Keeps: t.Keeps(), Local: t.Local(), Texts: t.Texts()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if l.State != "" {
+		SaveListed(l.State, server, out) // a copy for the hook; the listing stands without it
+	}
 	return out, nil
+}
+
+// ListedDir is where the engine keeps, in its state, what each server of mcp.json said of its
+// tools when it was last listed: the hook reads it to know a tool its server says nothing of,
+// without starting the server (#20).
+const ListedDir = "listed"
+
+func listedFile(state, server string) string {
+	return filepath.Join(state, ListedDir, server+".json")
+}
+
+// SaveListed keeps what the server said of its tools.
+func SaveListed(state, server string, ts []Tool) error {
+	if !ValidServer(server) {
+		return fmt.Errorf("%q is not a server's name", server)
+	}
+	b, err := json.Marshal(ts)
+	if err != nil {
+		return err
+	}
+	path := listedFile(state, server)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+// Listed is the server's tool as the server said it was last listed, and whether it is known.
+func Listed(state, server, tool string) (Tool, bool) {
+	if !ValidServer(server) {
+		return Tool{}, false
+	}
+	b, err := os.ReadFile(listedFile(state, server))
+	if err != nil {
+		return Tool{}, false
+	}
+	var ts []Tool
+	if json.Unmarshal(b, &ts) != nil {
+		return Tool{}, false
+	}
+	for _, t := range ts {
+		if t.Name == tool {
+			return t, true
+		}
+	}
+	return Tool{}, false
+}
+
+// AlwaysRule is the rule the person's "always" gives an exit tool its server says nothing of
+// (#20): keep, on every argument of its schema, text for those that hold text, value for the
+// others; a connector's tool, whose schema is not known, on the arguments of the call, text for a
+// string or a list of strings. False when the tool says something of itself (its hints decided
+// its class), or has an argument whose name cannot be in a rule.
+func AlwaysRule(t Tool, args json.RawMessage) (KeepRule, bool) {
+	if !t.Silent {
+		return nil, false
+	}
+	rule := KeepRule{}
+	if t.Args != nil {
+		for _, a := range t.Args {
+			rule[a] = Value
+			if slices.Contains(t.Texts, a) {
+				rule[a] = Text
+			}
+		}
+	} else {
+		var m map[string]any
+		if len(bytes.TrimSpace(args)) > 0 && json.Unmarshal(args, &m) != nil {
+			return nil, false
+		}
+		for a, v := range m {
+			rule[a] = Value
+			switch v := v.(type) {
+			case string:
+				rule[a] = Text
+			case []any:
+				texts := len(v) > 0
+				for _, x := range v {
+					if _, ok := x.(string); !ok {
+						texts = false
+					}
+				}
+				if texts {
+					rule[a] = Text
+				}
+			}
+		}
+	}
+	for a := range rule {
+		if !argRE.MatchString(a) {
+			return nil, false
+		}
+	}
+	return rule, true
 }
 
 // MaxShown is how many tools of one server the operator is shown.

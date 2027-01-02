@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -243,5 +244,44 @@ func TestAnExitToolsRuleNamesItsResource(t *testing.T) {
 		if err := bad.Check(); err == nil {
 			t.Errorf("%+v was accepted", bad)
 		}
+	}
+}
+
+func TestAlwaysRule(t *testing.T) {
+	silent := Tool{Name: "send", Silent: true, Args: []string{"body", "count", "to"}, Texts: []string{"body", "to"}}
+	if r, ok := AlwaysRule(silent, json.RawMessage(`{"to": "a"}`)); !ok || r.String() != "body: text, count: value, to: text" {
+		t.Errorf("from the schema: %v %v", r, ok)
+	}
+	if _, ok := AlwaysRule(Tool{Name: "send", Keeps: true, Args: []string{"to"}}, nil); ok {
+		t.Error("a tool that says something of itself got an always rule")
+	}
+	conn := Tool{Name: "share_file", Silent: true}
+	if r, ok := AlwaysRule(conn, json.RawMessage(`{"id": "f1", "emails": ["a@b"], "notify": true, "n": 3}`)); !ok || r.String() != "emails: text, id: text, n: value, notify: value" {
+		t.Errorf("from the call: %v %v", r, ok)
+	}
+	if _, ok := AlwaysRule(conn, json.RawMessage(`{"a b": "x"}`)); ok {
+		t.Error("an argument's name that cannot be in a rule")
+	}
+	if r, ok := AlwaysRule(conn, nil); !ok || len(r) != 0 {
+		t.Errorf("no argument: %v %v", r, ok)
+	}
+}
+
+func TestListed(t *testing.T) {
+	state := t.TempDir()
+	if _, ok := Listed(state, "mail", "send"); ok {
+		t.Error("known before it was listed")
+	}
+	if err := SaveListed(state, "mail", []Tool{{Name: "send", Silent: true, Args: []string{"to"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := Listed(state, "mail", "send"); !ok || !got.Silent || len(got.Args) != 1 {
+		t.Errorf("%+v %v", got, ok)
+	}
+	if _, ok := Listed(state, "mail", "other"); ok {
+		t.Error("a tool the server does not have")
+	}
+	if SaveListed(state, "../x", nil) == nil {
+		t.Error("a server's name that is not one")
 	}
 }

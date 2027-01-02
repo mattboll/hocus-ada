@@ -103,6 +103,51 @@ func TestTheMarkHookStopsWhatGoesOut(t *testing.T) {
 	}
 }
 
+// The card of an exit tool its server says nothing of offers "always" with the rule drawn from
+// the server's schema, once the engine has a copy of the server's listing (#20).
+func TestASilentToolsCardOffersAlways(t *testing.T) {
+	dir, p, c := answerFolder(t)
+	mailServer(t, p)
+	schema := map[string]any{"type": "object", "properties": map[string]any{"to": map[string]any{"type": "string"}, "n": map[string]any{"type": "number"}}}
+	f := fakemcp.New(t, "mail", fakemcp.Spec{Tools: []mcp.Tool{fakemcp.ReadOnly("search"), {Name: "send", InputSchema: schema}, fakemcp.Plain("pay")}})
+	fakemcp.WriteConfig(t, p.Home, f)
+	defer func() { stdin = os.Stdin }()
+	store := thread.OpenStore(p.State)
+	sess, _, _ := store.OperatorSession("general", time.Now(), t.TempDir())
+	hook := func(input string) {
+		stdin = strings.NewReader(input)
+		if code, _, e := call("hook-mark", dir, "operator", "general", sess.ID); code != 2 || !strings.Contains(e, "stopped") {
+			t.Fatalf("%s: %d %q", input, code, e)
+		}
+	}
+	x := exit.New(p, c, func(door.Command) {})
+	hook(`{"tool_name": "mcp__mail__send", "tool_input": {"to": "anna@example.com"}}`)
+	if w, _ := x.Waiting(); len(w) != 1 || w[0].Always != nil {
+		t.Fatalf("without a copy of the listing: %+v", w)
+	}
+	if _, err := (tools.Lister{Home: p.Home, State: p.State}).List(context.Background(), "mail"); err != nil {
+		t.Fatal(err)
+	}
+	hook(`{"tool_name": "mcp__mail__send", "tool_input": {"to": "bob@example.com"}}`)
+	w, _ := x.Waiting()
+	var got *exit.Record
+	for i := range w {
+		if strings.Contains(string(w[i].Args), "bob@") {
+			got = &w[i]
+		}
+	}
+	if len(w) != 2 || got == nil || got.Always.String() != "n: value, to: text" {
+		t.Fatalf("with a copy: %+v", w)
+	}
+	// A call its rule would not cover gets no "always": an argument the schema does not have.
+	hook(`{"tool_name": "mcp__mail__send", "tool_input": {"to": "eve@example.com", "cc": "x"}}`)
+	for _, r := range func() []exit.Record { w, _ := x.Waiting(); return w }() {
+		if strings.Contains(string(r.Args), "eve@") && r.Always != nil {
+			t.Errorf("an uncovered call: %+v", r)
+		}
+	}
+}
+
 // The run that makes an exit is let through only that call, once.
 func TestTheExitHook(t *testing.T) {
 	dir, p, c := answerFolder(t)
