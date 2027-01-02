@@ -176,7 +176,7 @@ applications.
 - `cmd/assistant/`: the command line, the doors' service and the hooks. `internal/`: the engine:
   runs and their floor (`run`), her turn (`turn`, `operator`), the mark (`mark`), exits and keep
   rules (`exit`, `keep`, `destination`, `send`), web runs and forms (`reader`, `form`), rights, the
-  journals, the registry, memory, the clock, the dream, the missions, the desk run (`desk`),
+  journals, the registry, memory, the clock, the dream, the missions, the desktop in her run (`desk`),
   projects and agents (`project`, `agent`), improving (`improve`); her prompts are embedded
   (`internal/prompt/`).
 - `doors/slack/`, `cmd/assistant-door-slack/`: the Slack door.

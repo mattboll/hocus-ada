@@ -296,7 +296,7 @@ func TestAnAgentsGitGivesTheProjectsToken(t *testing.T) {
 
 func TestWhoHasAHook(t *testing.T) {
 	p := paths(t)
-	for _, r := range []Role{Exiter, Desk} {
+	for _, r := range []Role{Exiter} {
 		if _, err := Build(p, SettingsSpec{Role: r}); err == nil {
 			t.Errorf("%s without its hook", r)
 		}

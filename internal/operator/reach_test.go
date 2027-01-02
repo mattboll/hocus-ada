@@ -133,3 +133,41 @@ func TestReach(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
+
+// The desktop config.json names is in her run, its allowed tools hers and those denied refused by
+// name, even when its server is not classified; never one of the web family (#25).
+func TestTheDesktopIsHers(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(base, "data"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
+	r, err := install.Install(filepath.Join(base, "assistant"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Paths
+	os.WriteFile(filepath.Join(p.Home, "mcp.json"), []byte(`{"mcpServers": {"screen": {"command": "screen-server"}}}`), 0o600)
+	c := home.Defaults()
+	c.Desktop = home.Desktop{Server: "screen", Tools: []string{"list_windows", "click", "close_window"}, Deny: []string{"close_window"}}
+	got, err := ReachOf(p, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got.Servers["screen"]; !ok || !got.Desktop ||
+		!slices.Contains(got.Allow, "mcp__screen__list_windows") || !slices.Contains(got.Allow, "mcp__screen__click") ||
+		slices.Contains(got.Allow, "mcp__screen__close_window") || !slices.Contains(got.Deny, "mcp__screen__close_window") {
+		t.Errorf("not classified: %+v", got)
+	}
+	// Classified of the web family: never in her run.
+	cl := tools.Classification{"screen": {Family: tools.Web, Tools: map[string]tools.Class{"list_windows": tools.Read}}}
+	os.WriteFile(filepath.Join(p.Home, tools.File), []byte(cl.Text()), 0o600)
+	if got, _ := ReachOf(p, c); got.Desktop || len(got.Servers) != 0 || slices.Contains(got.Allow, "mcp__screen__click") {
+		t.Errorf("of the web family: %+v", got)
+	}
+	// No desktop set: nothing of it.
+	os.Remove(filepath.Join(p.Home, tools.File))
+	if got, _ := ReachOf(p, home.Defaults()); got.Desktop || len(got.Servers) != 0 {
+		t.Errorf("none: %+v", got)
+	}
+}

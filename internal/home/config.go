@@ -29,9 +29,10 @@ type Config struct {
 	Files                []string          `json:"files"` // folders she may read, never write: absolute or ~/…
 }
 
-// Desktop is the MCP server of mcp.json that drives the person's desktop, for a desk run
-// (architecture § 3.10), and the tools such a run may call: a tool not listed is refused, and the
-// denied ones are refused by name, even listed. No server: no desk run.
+// Desktop is the MCP server of mcp.json that drives the person's desktop, in her run
+// (architecture § 3.10), and the tools she calls herself, without a card (#25): the denied ones
+// are refused by name, even listed; another tool of the server is decided by its class. No
+// server: no desktop.
 type Desktop struct {
 	Server string   `json:"server"`
 	Tools  []string `json:"tools"`
@@ -41,7 +42,7 @@ type Desktop struct {
 // Set says whether a desktop server is set.
 func (d Desktop) Set() bool { return d.Server != "" }
 
-// Allows says whether a desk run may call the desktop server's tool.
+// Allows says whether she calls the desktop server's tool herself, without a card (#25).
 func (d Desktop) Allows(tool string) bool {
 	return d.Set() && slices.Contains(d.Tools, tool) && !slices.Contains(d.Deny, tool)
 }
@@ -225,7 +226,7 @@ func (d Desktop) validate() error {
 		return fmt.Errorf("%q is not a server's name in mcp.json", d.Server)
 	}
 	if len(d.Tools) == 0 {
-		return errors.New("which tools may a desk run use?")
+		return errors.New("which of the desktop's tools does she call herself?")
 	}
 	for _, t := range append(slices.Clone(d.Tools), d.Deny...) {
 		if !browserTool.MatchString(t) {

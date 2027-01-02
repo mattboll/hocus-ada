@@ -31,10 +31,6 @@ const (
 	// file tool, and calls that one tool, its arguments checked by a hook (docs/architecture.md
 	// § 3.5).
 	Exiter Role = "exit"
-	// Desk drives the person's desktop on their words: it reads their message and her clean
-	// memory, has no file tool, and calls the desktop server's allowed tools, each call checked by
-	// a hook. The screen is outside content (docs/architecture.md § 3.10).
-	Desk Role = "desk"
 	// Composer writes a web run's brief or an agent's instruction from the person's own messages,
 	// when the conversation that asks read outside content: it reads only those messages, given
 	// by the engine, and has no tool at all (docs/architecture.md § 3.3).
@@ -42,7 +38,7 @@ const (
 )
 
 // Roles lists every role, for tests and checks.
-var Roles = []Role{Operator, Reader, WebReader, Dream, Agent, Depositor, Exiter, Desk, Composer}
+var Roles = []Role{Operator, Reader, WebReader, Dream, Agent, Depositor, Exiter, Composer}
 
 // LoadsConnectors says whether the role may load the account's connectors: those whose
 // permissions allow only one resource's tools, and the operator, whose every call of a server's
@@ -65,10 +61,10 @@ func (r Role) IsReader() bool { return r == Reader || r == WebReader }
 
 // OwnConfig says whether the role's Claude Code has a configuration folder of its own, out of
 // every run's reach, with its own token: the roles that read outside content (I14).
-func (r Role) OwnConfig() bool { return r.IsReader() || r == Agent || r == Desk }
+func (r Role) OwnConfig() bool { return r.IsReader() || r == Agent }
 
 // checked says whether each call of the role's runs is checked by a hook of the engine.
-func (r Role) checked() bool { return r == Exiter || r == Desk }
+func (r Role) checked() bool { return r == Exiter }
 
 // Settings is the Claude Code settings file of a run.
 type Settings struct {
@@ -288,7 +284,7 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 	var hooks map[string][]HookMatcher
 	switch {
 	case s.Hook != "" && !s.Role.checked() && s.Role != Operator && s.Role != Dream:
-		return Settings{}, errors.New("only a steward's, an exit's, a desk's, the operator's and the dream's calls are checked by a hook")
+		return Settings{}, errors.New("only a steward's, an exit's, the operator's and the dream's calls are checked by a hook")
 	case s.Role.checked() && s.Hook == "":
 		return Settings{}, fmt.Errorf("a %s's calls are checked by a hook", s.Role)
 	case s.Hook != "":

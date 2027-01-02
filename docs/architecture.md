@@ -66,10 +66,10 @@ exact call, not by her: what you approve is what goes. § 11 says what changed.
    │  Do, Drop ───────────────────▶│ stops every exit and makes it on  ├──▶ out: the exact call
    │                               │ your click, or at once when every │
    │                               │ destination is approved           │
-   │                               └───┬──────────────┬────────────┬───┘
-   │                                   ▼              ▼            ▼
-   │  text, quoted as outside      web runs         agents       a desk run
-   └────────────────────────────  (your words,    (your words   (your words)
+   │                               └───┬──────────────┬───────────────┘
+   │                                   ▼              ▼
+   │  text, quoted as outside      web runs         agents
+   └────────────────────────────  (your words,    (your words
                                    a topic,        or a card)
                                    or a card)
 ```
@@ -80,7 +80,8 @@ memory and acts in her folder. **The engine**, code, starts every run, records w
 its every destination is one you approved. **Web runs** read the open web on a brief that is your
 words, hers while her conversation has read nothing from outside, or a topic you approved; they
 never hold your data. **Agents** work in
-your projects, protected like your own sessions. **A desk run** drives your desktop on your words.
+your projects, protected like your own sessions. She drives your desktop herself; an application you
+marked there waits for your answer (§ 3.10).
 
 The principle: **nothing leaves without you, and what a run has read decides what it may do.** A
 run that read outside content keeps what it writes apart (`memory/outside/`), does not write outside
@@ -139,8 +140,8 @@ knows no person, no trade, no scene (`internal/anticheat`). What it is made of: 
 | | |
 |---|---|
 | **When** | on a message from you, through a verified door, on your click on what she put to you, on a designation, or on a reminder whose text you wrote (I3) |
-| **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets or hold one; what a web run, an agent or a desk run returns |
-| **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words, or on hers while her conversation has read no outside content (#13); has the desktop driven on your words (`desk`, § 3.10); proposes a right |
+| **Reads** | her memory, your journal, the registry; your servers' tools classed read; the folders you gave her, but the files that look like secrets or hold one; what a web run or an agent returns; the desktop's screen (§ 3.10) |
+| **Does, without asking** | writes her memory, sets reminders, calls a keep tool its rule covers, an exit whose destinations you approved; starts a web run (`read`) or an agent (`start_agent`) on your words, or on hers while her conversation has read no outside content (#13); calls the desktop's allowed tools (§ 3.10); proposes a right |
 | **Asks you, on a card** | every other exit or destroy call |
 | **Cannot** | read the open web (I1); write outside her folder (autonomy: but the folders given for writing, #23), or her rules (I10); pay or confirm (I17); talk to your other sessions or start a sub-agent (I11) |
 
@@ -213,7 +214,7 @@ your journal and the resources read as you (§ 9). That is a tool of one of your
 call names, in any of its arguments, the id of one of your resources read as you on that server), a
 file outside her folder, `memory/outside/` when it holds anything, a day of your journal with a
 marked entry, a file of her folder her shell wrote (anything out of the engine's layout), a command
-of her shell, a named command that reaches the network (§ 3.11), the result of a desk run. The engine holds the mark, not the model: its hook
+of her shell, a named command that reaches the network (§ 3.11), a call of the desktop (§ 3.10). The engine holds the mark, not the model: its hook
 (`assistant hook-mark`, `PreToolUse`) runs before each call, lets the first such call through and
 marks her session in the engine's state (`threads.json`, out of every run's reach). It fails closed:
 a call it cannot decide on is refused. **[guaranteed]**
@@ -273,8 +274,8 @@ and a sub-agent cannot have more.
 URLs alone prevents that. So a brief is one of:
 
 - **your words.** She calls `read` with the skill alone, and the engine gives the web run your
-  message that started this turn, as you wrote it, addresses included: the one a desk run and an
-  agent get, kept in the engine's state (`desk/`) until the turn ends;
+  message that started this turn, as you wrote it, addresses included: the one an agent gets, kept
+  in the engine's state (`desk/`) until the turn ends;
 - **her words, while her conversation has read no outside content** (#13). A brief or targets of
   hers start the web run at once, without a card: she has read only you, her clean memory and
   typed facts, so nobody is there to make her spell anything out. What she puts in it is hers to
@@ -289,8 +290,8 @@ URLs alone prevents that. So a brief is one of:
   refuses to any run of that role, and it is given two things: your last messages in the thread as
   you wrote them (the last 20 of the past week, kept by the engine in `threads.json` when they
   arrive: neither her answers, nor a click's record, nor anything she read), and what her clean
-  memory says of you, the note **you** and her map, which only clean runs write (what a desk run
-  is given too, § 3.10): "near where I live" names no town otherwise. It answers with the
+  memory says of you, the note **you** and her map, which only clean runs write: "near where I
+  live" names no town otherwise. It answers with the
   brief, or `UNKNOWN` when neither says what to search ("the second one"): then
   nothing starts, and she asks you to name it. She is told the brief the engine wrote, to say it
   in a line. Nothing an outside text wrote reaches that brief; what of your own words and of her notes it
@@ -439,7 +440,7 @@ calls a `value` goes as it is. **[guaranteed]**
 - **The instruction is yours, or hers while her conversation has read no outside content** (#13),
   as a web run's brief is (§ 3.3), without a card. She calls `start_agent` with the project
   alone, and the engine gives the agent your message that started this turn, as you wrote it
-  (the one a desk run or a web run gets). An instruction of hers starts the agent at once from a
+  (the one a web run gets). An instruction of hers starts the agent at once from a
   conversation that read nothing from outside, on the hook's permit for that call; she tells you
   in a line what it will do. In a touched conversation it is refused (§ 3.2): with the project
   alone, the instruction is written from your own messages by the run that writes a brief, or
@@ -726,32 +727,23 @@ What follows is the deposit through a server's or a connector's tool, kept for a
 
 ### 3.10 Driving the desktop
 
-Autonomy replaces the desk run (#25): her run calls the desktop's allowed tools itself, on any
-message of yours, and every application that can send or pay is marked, so that each action in it
-waits for you. Until then:
+She drives your desktop herself (#25): her run loads the desktop server and calls its allowed
+tools, on any message of yours, clean or marked. There is no run of its own for it any more.
 
-A run of its own, started on your words as you wrote them, with clean memory only, never the
-thread's session. From a clean thread or a touched one, she hands it over without asking: the tool
-takes no text of hers, the engine gives the run your message.
-
-- `config.json` names the server of `mcp.json` that drives the desktop and the tools a desk run may
-  call (`"desktop": {"server": …, "tools": […], "deny": […]}`): a tool not listed is refused, one in
-  `deny` is refused by name even listed, and `assistant desktop check` says which of the server's
-  tools is which. No server set, no desk run.
-- When your message starts her turn, the engine keeps it, as you wrote it, in its state (`desk/`)
-  until the turn ends; a turn your message did not start (a click, a form, a designation) drives
-  nothing.
-- She calls the engine's tool `desk`, which has no argument. The engine starts a run in the role
-  `desk` with your message, her clean memory in view and the thread's clean handover; the desktop
-  server alone (`--strict-mcp-config`), its allowed tools only, no built-in tool, no network, its
-  own Claude Code configuration (I14), 40 turns, 10 minutes, $1; and a hook, `assistant
-  hook-desk`, that refuses any other tool.
-- Its answer (done, failed or unknown, and what it did, at most 4,000 characters) goes back to her
-  as the result of `desk`, and to the outside journal; the call marks her conversation (§ 3.2).
-
-**[guaranteed]** for what the run holds and may call. What it sees on the screen is outside
-content, a page or a mail included; what it types there is bounded by its clean memory and your
-words, and held by its prompt only. **[instructed]**
+- `config.json` names the server of `mcp.json` that drives the desktop and the tools she calls
+  herself (`"desktop": {"server": …, "tools": […], "deny": […]}`), written on your click (`kind:
+  desktop`, #19). A tool listed goes without a card; one in `deny` is refused by name, even listed;
+  another tool of that server is decided by its class, as any server's (§ 3.5): `assistant desktop
+  check` says which is which. The server is loaded even when it is not classified, never when it is
+  classified of the web family (I1). **[guaranteed]**
+- **What she sees on the screen is outside content**: each call of the desktop marks her
+  conversation (§ 3.2), a page or a mail on the screen included. **[guaranteed]**
+- **What she types or clicks can send or pay**, and the engine does not see it: the desktop holds
+  it. Each action in an application you marked waits for your answer on the desktop's card, and
+  the desktop shows each action before it happens; the applications she may act in at all are
+  those you gave her agent on the desktop. **[guaranteed]** by the desktop for marked
+  applications; **[instructed]** elsewhere: a fooled run can act in an application you did not
+  mark (autonomy § 7).
 
 ### 3.11 Your commands
 
@@ -821,10 +813,10 @@ anyone, typed forms validate naturally, and a compiled engine adds a layer: edit
 does not change what runs.
 
 ```
-cmd/assistant/         the command line, the doors' service, the hooks (hook-mark, hook-exit, hook-desk)
+cmd/assistant/         the command line, the doors' service, the hooks (hook-mark, hook-after, hook-exit)
 internal/run/          starting a Claude Code run: tools, settings, sandbox, context
 internal/turn/         one turn of hers in a thread: her context, her servers, the mark, her answer
-internal/operator/     her engine tools (read, start_agent, desk, propose) and what she may reach
+internal/operator/     her engine tools (read, start_agent, propose, undo…) and what she may reach
 internal/mark/         what reads outside content, and what a touched run may no longer do
 internal/exit/         cards: an exit kept, shown, and made on your click
 internal/keep/         keep rules, checked argument by argument
@@ -832,7 +824,7 @@ internal/destination/  approved destinations, and reading a call's destinations
 internal/send/         senders: where a sending tool's recipients are
 internal/reader/       web runs: skills, forms, the watch
 internal/mission/      missions, imagining, the watch, started by the clock
-internal/desk/         the desk run
+internal/desk/         the desktop in her run, and your message of the turn
 internal/agent/        agents in a project
 internal/form/         types and validation
 internal/rights/       proposals: skills, lists, settings, classes, destinations, written on your click
@@ -872,8 +864,7 @@ reads: `assistant journal --outside`.
   the style, not to a translated prompt: one prompt per language would multiply maintenance and
   drift for almost no gain.
 - **One prompt per role**: the core is shared; she gets it whole with the style and how her folder
-  works; a web run gets reading instructions and the style (it writes to you); the desk run, the
-  exit run, the deposit, the dream and improving have their own (`internal/prompt/`).
+  works; a web run gets reading instructions and the style (it writes to you); the exit run, the deposit, the dream and improving have their own (`internal/prompt/`).
 
 ### 4.2 From Python to Go
 
@@ -896,7 +887,7 @@ refused.
 | `settings/` | resources, tool classes and rules, senders, designations, projects, approved destinations, the folders she reads | the engine, on your click | the engine |
 | `inbox/` | files you sent her, files a mission fetched | the engine | a deposit, as a file given; no run reads it |
 | the engine's state, `threads.json` | each thread's sessions, and when each was touched | the engine | the engine |
-| the engine's state, `desk/` | your message that started a thread's turn, while the turn lasts | the engine | a desk run, a web run, an agent |
+| the engine's state, `desk/` | your message that started a thread's turn, while the turn lasts | the engine | a web run, an agent |
 | the engine's state, `exits/` | her calls stopped before they left, waiting for your click | the engine | the engine |
 | the engine's state, `agents/`, `deposits/` | agents and deposits, with their state | the engine | the engine |
 | `config.json`, `mcp.json`, `connectors.json`, `.claude/` | her configuration | you | the engine |
@@ -1180,7 +1171,8 @@ A temporary folder, a fake `claude`, a fake door, a fake MCP server; Go tests (`
 - a web run's brief or an agent's instruction of hers starts only with the hook's permit, left
   from a session that read no outside content, and is refused in a touched one; the run that
   writes a brief from your messages has no tool and sees only them (#13);
-- the desk run's task holds no text of hers;
+- the desktop's allowed tools are hers at any mark and mark her; one denied by name is refused,
+  its other tools decided by their class (#25);
 - the dream and the digest cannot read `memory/outside/` or a marked entry (I15);
 - a form with a field out of type, a value out of its list, a proposal of 21 characters or with a
   space is rejected (I6, I7);
@@ -1232,8 +1224,10 @@ not have; that `deny` on `ListAgents` and `SendMessage` holds in `-p` as in a co
 - **A wrongly classed tool** (an exit classed read) passes silently. The proposal classes unknown
   tools as exits; a mistake on your click is a hole.
 - **Harm without exit**: a false reminder, a mail archived. Deleting asks; archiving can be undone.
-- **The screen**: a desk run sees what is on it, a page or a mail included. It holds no memory but
-  clean memory, and your words; what it types is bounded by that [instructed].
+- **The screen**: she sees what is on it, a page or a mail included, and acts there after: a fooled
+  run can act in an application you did not mark. What she types is bounded by her prompt
+  [instructed]; an application you marked waits for your answer before each action there, held by
+  the desktop.
 - **A card holds what it holds**: what you click on is yours to read.
 - **A brief or an instruction of hers, from a conversation that read nothing from outside, goes
   without you** (#13): it can hold more of you than the work needs, and only her prompt bounds

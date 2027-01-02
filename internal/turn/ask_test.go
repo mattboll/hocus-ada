@@ -9,9 +9,9 @@ import (
 	"github.com/mattboll/hocus-ada/internal/fakeclaude"
 )
 
-// The person's message is kept for a desk run while the turn it starts lasts, and only then
-// (docs/architecture.md § 3.10).
-func TestTheirMessageIsKeptForTheDeskDuringTheirTurn(t *testing.T) {
+// The person's message is kept while the turn it starts lasts, and only then: a web run's or an
+// agent's brief is written from it once she is marked (docs/architecture.md § 3.3).
+func TestTheirMessageIsKeptDuringTheirTurn(t *testing.T) {
 	tu, _, _ := setup(t, fakeclaude.Script{Result: "Done.", Sleep: "400ms"})
 	now := time.Now()
 	done := make(chan error, 1)

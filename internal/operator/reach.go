@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mattboll/hocus-ada/internal/access"
+	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/send"
@@ -37,6 +38,9 @@ type Reach struct {
 	// Given are those folders, with what they leave out; Refused the folders the engine refused.
 	Given   []access.Given
 	Refused []access.Refused
+	// Desktop says whether the desktop server config.json names is in her run, its allowed tools
+	// hers to call at any mark (#25).
+	Desktop bool
 	// Writes are the folders given for writing (#23): her file tools write them, each change kept
 	// to be taken back; Shell are those her shell writes too, small enough for the engine to keep a
 	// copy of before each command; TooBig the others, which her shell does not write (#22).
@@ -88,6 +92,21 @@ func ReachOf(p home.Paths, c home.Config) (Reach, error) {
 				r.Allow = append(r.Allow, rule)
 			case class == tools.Exit && (s.Keep[t] != nil || sends(senders, name, t)):
 				r.Allow = append(r.Allow, rule)
+			}
+		}
+	}
+	// The desktop (#25): its allowed tools are hers, at any mark, without a card. The desktop holds
+	// what they could send or pay (an application the person marked waits for their answer there),
+	// and each call marks her (§ 3.2). Loaded even when its server is not classified; never a
+	// server of the web family, nor one of the engine's or a connector.
+	if dt := c.Desktop; dt.Set() && !slices.Contains(engineServers, dt.Server) && !tools.IsConnector(dt.Server) {
+		if s, had := cl[dt.Server]; !had || s.Family == tools.Data {
+			if srv, ok := all[dt.Server]; ok && err1 == nil {
+				r.Servers[dt.Server] = srv
+				r.Desktop = true
+				allow, deny := desk.Rules(c)
+				r.Allow = append(r.Allow, allow...)
+				r.Deny = append(r.Deny, deny...)
 			}
 		}
 	}

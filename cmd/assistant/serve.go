@@ -19,7 +19,6 @@ import (
 
 	"github.com/mattboll/hocus-ada/internal/agent"
 	"github.com/mattboll/hocus-ada/internal/deposit"
-	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
@@ -453,7 +452,7 @@ func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	rts := rights.New(p, c, post)
 	rd := reader.New(p, c, post)
 	rd.ProposeItem = rts.ProposeItem
-	s := &operator.Server{Readers: rd, Thread: th, Agents: agent.New(p, c, post), Desk: desk.New(p, c), Propose: func(raw json.RawMessage) (string, error) {
+	s := &operator.Server{Readers: rd, Thread: th, Agents: agent.New(p, c, post), Propose: func(raw json.RawMessage) (string, error) {
 		var q operator.Proposal
 		if err := json.Unmarshal(raw, &q); err != nil {
 			return "", err

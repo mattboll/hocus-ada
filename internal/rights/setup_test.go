@@ -95,7 +95,7 @@ func TestTheDesktopOnYourClick(t *testing.T) {
 	for _, c := range []struct{ content, why string }{
 		{`{"server": "none", "tools": ["click"]}`, "not a server of mcp.json"},
 		{`{"server": "desk", "tools": ["type"]}`, "has no tool type"},
-		{`{"server": "desk", "tools": []}`, "name the tools"},
+		{`{"server": "desk", "tools": []}`, "name the desktop's tools"},
 		{`{"server": "desk", "tools": ["click"], "apps": []}`, "unknown field"},
 	} {
 		if _, err := r.Propose(bike, Proposal{Kind: Desktop, Content: c.content}); err == nil || !strings.Contains(err.Error(), c.why) {

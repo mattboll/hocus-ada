@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/mattboll/hocus-ada/internal/access"
@@ -156,6 +157,18 @@ func stopExit(p home.Paths, c home.Config, threadName string, call mark.Call, er
 		fmt.Fprintf(errOut, "The engine refuses: %s reads the open web, which is never in a run that holds the person's data (I1). "+
 			"A web run does that: ask the person in their own words.\n", server)
 		return 2, true
+	}
+	// The desktop's allowed tools are hers, at any mark, without a card: the desktop holds what
+	// they could send or pay; those denied by name are refused (#25). Its other tools are decided
+	// by their class, as any server's.
+	if dt := c.Desktop; dt.Set() && server == dt.Server {
+		if slices.Contains(dt.Deny, tool) {
+			fmt.Fprintf(errOut, "The engine refuses: the person denied %s · %s by name.\n", server, tool)
+			return 2, true
+		}
+		if dt.Allows(tool) {
+			return 0, false
+		}
 	}
 	switch {
 	case class == tools.Read:

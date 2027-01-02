@@ -57,44 +57,39 @@ func TestTheDesktopCommand(t *testing.T) {
 	}
 }
 
-func TestTheDeskHook(t *testing.T) {
+// Her own calls of the desktop (#25): its allowed tools go without a card, at any mark, and each
+// marks her conversation; one denied by name is refused; another of its tools is decided by its
+// class, a tool not classified refused.
+func TestHerDesktopCalls(t *testing.T) {
 	dir := desktopFolder(t)
-	defer func() { stdin = os.Stdin }()
-	for in, want := range map[string]int{
-		`{"tool_name": "mcp__screen__click", "tool_input": {"x": 1}}`:  0,
-		`{"tool_name": "mcp__screen__close_window", "tool_input": {}}`: 2,
-		`{"tool_name": "mcp__screen__run_command", "tool_input": {}}`:  2,
-		`{"tool_name": "mcp__mail__send", "tool_input": {}}`:           2,
-		`{"tool_name": "Bash", "tool_input": {"command": "xdotool"}}`:  2,
-		`{"tool_name": "mcp__assistant__desk", "tool_input": {}}`:      2,
-		`garbage`: 2,
-	} {
-		stdin = strings.NewReader(in)
-		if code, _, e := call("hook-desk", dir); code != want || code == 2 && e == "" {
-			t.Errorf("%s: %d %q", in, code, e)
-		}
+	p, _, err := open(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, _, _ := call("hook-desk"); code != 2 {
-		t.Error("no folder")
-	}
-}
-
-// Calling the desk marks her conversation: what it saw on the screen comes back to her.
-func TestTheDeskMarksHerConversation(t *testing.T) {
-	dir, p, _ := answerFolder(t)
 	defer func() { stdin = os.Stdin }()
 	store := thread.OpenStore(p.State)
 	sess, _, _ := store.OperatorSession("general", time.Now(), t.TempDir())
-	stdin = strings.NewReader(`{"tool_name": "mcp__assistant__desk", "tool_input": {}}`)
-	if code, _, e := call("hook-mark", dir, "operator", "general", sess.ID); code != 0 {
-		t.Fatalf("%d %q", code, e)
+	hook := func(in string) (int, string) {
+		stdin = strings.NewReader(in)
+		code, _, e := call("hook-mark", dir, "operator", "general", sess.ID)
+		return code, e
+	}
+	if code, e := hook(`{"tool_name": "mcp__screen__list_windows", "tool_input": {}}`); code != 0 {
+		t.Fatalf("list_windows: %d %q", code, e)
 	}
 	if touched, _ := store.Touched("general", sess.ID); !touched {
-		t.Error("not marked")
+		t.Error("what she saw on the screen did not mark her")
 	}
-	// Marked, she may still call it: it takes no word of hers.
-	stdin = strings.NewReader(`{"tool_name": "mcp__assistant__desk", "tool_input": {}}`)
-	if code, _, e := call("hook-mark", dir, "operator", "general", sess.ID); code != 0 {
-		t.Errorf("marked: %d %q", code, e)
+	// Marked, she still drives it.
+	if code, e := hook(`{"tool_name": "mcp__screen__click", "tool_input": {"window": 3, "label": "Print"}}`); code != 0 {
+		t.Errorf("a click once marked: %d %q", code, e)
+	}
+	for in, want := range map[string]string{
+		`{"tool_name": "mcp__screen__close_window", "tool_input": {}}`: "denied",
+		`{"tool_name": "mcp__screen__run_command", "tool_input": {}}`:  "not classified",
+	} {
+		if code, e := hook(in); code != 2 || !strings.Contains(e, want) {
+			t.Errorf("%s: %d %q", in, code, e)
+		}
 	}
 }

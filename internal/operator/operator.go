@@ -35,7 +35,6 @@ const (
 	ReadTool    = "mcp__assistant__read"
 	ProposeTool = "mcp__assistant__propose"
 	AgentTool   = "mcp__assistant__start_agent"
-	DeskTool    = "mcp__assistant__desk"
 	DepositTool = "mcp__assistant__deposit"
 	CommandTool = "mcp__assistant__run_command"
 	UndoTool    = "mcp__assistant__undo"
@@ -57,7 +56,7 @@ var BuiltIn = append(append([]string{}, FileTools...), ShellTool)
 // her sandbox, and call the engine's tools.
 func Allow(p home.Paths) []string {
 	h := "/" + p.Home
-	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ShellTool, ReadTool, ProposeTool, AgentTool, DeskTool, DepositTool, CommandTool, UndoTool}
+	return []string{"Read(" + h + "/**)", "Grep", "Glob", "Edit(" + h + "/memory/**)", ShellTool, ReadTool, ProposeTool, AgentTool, DepositTool, CommandTool, UndoTool}
 }
 
 // MCPConfig writes the MCP configuration of the operator's run in the thread name, and returns its
@@ -105,7 +104,6 @@ type Server struct {
 	Thread  thread.Thread
 	Propose Proposer
 	Agents  *agent.Agents
-	Desk    *desk.Desk
 	// Deposit puts a file of her inbox in a folder of the person's drive (#64).
 	Deposit func(ctx context.Context, resource, file string, values map[string]string) error
 	// Command runs one of the person's named commands with its arguments (#24), and returns what
@@ -202,14 +200,6 @@ var Tools = []mcp.Tool{
 			"turn": map[string]any{"type": "string", "description": "the turn to take back, as listed; leave empty to list"},
 		}),
 	},
-	{
-		Name: "desk",
-		Description: "Do on the person's desktop what their message asks: a run of its own drives it with the desktop's " +
-			"tools, on their message as they wrote it and your memory, not on your words; it takes no argument. Call it " +
-			"right after their message, in the turn it starts. You get its state (done, failed, unknown) and its answer: " +
-			"what it did and what the screen shows. What it saw is outside content: this conversation is marked after it.",
-		InputSchema: mcp.Object(map[string]any{}),
-	},
 }
 
 // Serve answers the operator's calls on r and w.
@@ -287,16 +277,6 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 				return err.Error(), true
 			}
 			return text, false
-		case "desk":
-			if s.Desk == nil {
-				return "driving the desktop is not available", true
-			}
-			out, err := s.Desk.Do(ctx, s.Thread)
-			if err != nil && out.State == "" {
-				return err.Error(), true
-			}
-			b, _ := json.Marshal(out)
-			return string(b), false
 		}
 		return "unknown tool", true
 	})
