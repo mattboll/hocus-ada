@@ -1,5 +1,9 @@
 # Her memory
 
+> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
+> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
+> proposals no longer holds; the architecture wins where they disagree.
+
 This is the heart of the project. An assistant who forgets, or who remembers wrong, is only a model
 you query. The first version (in hocus-panda) did not keep everything it was told; this one must
 keep everything, find its way in it, and get better while she sleeps.

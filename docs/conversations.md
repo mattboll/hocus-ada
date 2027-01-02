@@ -1,5 +1,9 @@
 # Talking to her
 
+> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
+> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
+> proposals no longer holds; the architecture wins where they disagree.
+
 How you talk to the assistant, and how she talks to you: conversations that last, one per topic,
 that you find where you left them, on your computer as on your phone.
 

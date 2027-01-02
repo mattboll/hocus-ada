@@ -1,5 +1,9 @@
 # The desktop app — screens and states
 
+> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
+> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
+> proposals no longer holds; the architecture wins where they disagree.
+
 Status: built after its mockups (direction A), being tried (branch `desktop-door`). It replaced
 the v0 window, built without a spec. The door's half and its contract
 ([conversations](conversations.md) § 4, § 8) do not change, except where § 8 below says so.
