@@ -172,8 +172,8 @@ func TestChatThreadsStatus(t *testing.T) {
 	if !strings.Contains(calls[0].Stdin, "First message") || !strings.Contains(calls[1].Stdin, "Second message") {
 		t.Error("the messages did not reach her")
 	}
-	if p, _ := calls[0].Flag("--permission-prompt-tool"); p != "mcp__assistant-ask__ask" {
-		t.Errorf("approvals tool: %q", p)
+	if p, _ := calls[0].Flag("--permission-mode"); p != "auto" {
+		t.Errorf("her turn is not in auto mode: %q", p)
 	}
 	var mine strings.Builder
 	journal.Print(&mine, filepath.Join(dir, "journal"), time.Now().AddDate(0, 0, -1))

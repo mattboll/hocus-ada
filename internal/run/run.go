@@ -44,8 +44,12 @@ type Session struct {
 // Spec is what a run is started with. Every run has a maximum duration, number of turns and
 // budget (I19): a spec without them is refused.
 type Spec struct {
-	Kind           string   // run kind, for the model, the costs and the logs
-	Role           Role     // what the floor and the prompt depend on
+	Kind string // run kind, for the model, the costs and the logs
+	Role Role   // what the floor and the prompt depend on
+	// Auto is her turn as a Claude conversation of the person's (docs/architecture.md § 2):
+	// Claude Code's auto mode, every built-in tool, no floor, no sandbox, no hook; the account's
+	// connectors and the servers of MCPConfig.
+	Auto           bool
 	Prompt         string   // sent on standard input
 	Tools          []string // the tools Claude Code loads; none when empty
 	Allow          []string // permission rules, checked against the floor
@@ -121,7 +125,9 @@ func (s Spec) check() error {
 		return errors.New("only the operator, a depositor, a steward or an exit loads the account's connectors, and only the operator with servers of its own")
 	case s.Role == Composer && (len(s.Tools) > 0 || len(s.Allow) > 0 || s.MCPConfig != "" || s.Connectors || len(s.AllowedDomains) > 0):
 		return errors.New("a run that writes a brief has no tool, no server and no network")
-	case s.Connectors && s.Role == Operator && s.Hook == "":
+	case s.Auto && s.Role != Operator:
+		return errors.New("only her turn runs in auto mode")
+	case s.Connectors && s.Role == Operator && s.Hook == "" && !s.Auto:
 		return errors.New("the operator loads the account's connectors only with the engine's hook")
 	}
 	return nil
@@ -150,9 +156,12 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	if err := Prepare(r.Paths); err != nil {
 		return Result{}, err
 	}
-	settings, err := Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After, ShellNoWrite: spec.ShellNoWrite})
-	if err != nil {
-		return Result{}, err
+	settings := AutoSettings()
+	if !spec.Auto {
+		settings, err = Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After, ShellNoWrite: spec.ShellNoWrite})
+		if err != nil {
+			return Result{}, err
+		}
 	}
 	env, err := r.env(spec)
 	if err != nil {
@@ -223,11 +232,15 @@ func (r *Runner) files(s Settings, role Role) (string, error) {
 }
 
 func (r *Runner) args(s Spec, tmp string) []string {
+	mode := "default"
+	if s.Auto {
+		mode = "auto"
+	}
 	a := []string{
 		"-p",
 		"--settings", filepath.Join(tmp, "settings.json"),
 		"--setting-sources", "",
-		"--permission-mode", "default",
+		"--permission-mode", mode,
 		"--max-turns", strconv.Itoa(s.MaxTurns),
 	}
 	if s.Budget > 0 {
@@ -250,7 +263,7 @@ func (r *Runner) args(s Spec, tmp string) []string {
 	} else if model := r.Config.Model(s.Kind); model != "" {
 		a = append(a, "--model", model)
 	}
-	if !s.Connectors {
+	if !s.Connectors && !s.Auto {
 		a = append(a, "--strict-mcp-config")
 	}
 	if s.MCPConfig != "" {
@@ -258,6 +271,9 @@ func (r *Runner) args(s Spec, tmp string) []string {
 	}
 	if s.PromptTool != "" {
 		a = append(a, "--permission-prompt-tool", s.PromptTool)
+	}
+	if s.Auto {
+		return a // every built-in tool, nothing allowed by name: auto mode decides
 	}
 	// The variadic flags come last: each takes the values up to the next flag.
 	a = append(a, "--tools", strings.Join(s.Tools, ","))
@@ -285,7 +301,8 @@ func (r *Runner) env(s Spec) ([]string, error) {
 		// (I23), but the login of her own Claude Code. Not through Claude Code's scrub
 		// (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB): with it, the sandbox let a command write anywhere in
 		// the home folder (docs/security.md § 9).
-		if s.Role == Agent && Credential(k) || s.Role == Operator && Credential(k) && !claudeLogin[k] {
+		// In auto mode, her shell is the person's, as in their own conversation: nothing is dropped.
+		if s.Role == Agent && Credential(k) || s.Role == Operator && !s.Auto && Credential(k) && !claudeLogin[k] {
 			continue
 		}
 		env = append(env, kv)
@@ -293,7 +310,7 @@ func (r *Runner) env(s Spec) ([]string, error) {
 	env = append(env, "ASSISTANT_RUN=1",
 		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", // as well as the setting (I14)
 		"MCP_TOOL_TIMEOUT="+strconv.Itoa(int(MCPToolTimeout/time.Millisecond)))
-	if s.Connectors {
+	if s.Connectors || s.Auto {
 		// Claude Code starts the first turn without waiting for the account's connectors: the run
 		// would have none of its tools, and a model may then say it did what it could not.
 		env = append(env, "MCP_CONNECTION_NONBLOCKING=0")
