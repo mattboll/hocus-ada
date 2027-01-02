@@ -50,6 +50,9 @@ func OpenOutside(p home.Paths) Outside {
 // Dir is the journal's folder.
 func (w Writer) Dir() string { return w.dir }
 
+// DayFile is the file of the journal that holds the day of t.
+func (w Writer) DayFile(t time.Time) string { return dayFile(w.dir, t) }
+
 func dayFile(dir string, t time.Time) string {
 	return filepath.Join(dir, t.Format("2006"), t.Format("01"), t.Format("2006-01-02")+".md")
 }

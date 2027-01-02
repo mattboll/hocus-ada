@@ -33,9 +33,15 @@ func SummaryFile(home, thread string) string {
 	return filepath.Join(home, "memory", "threads", thread+".md")
 }
 
+// MarkedLeftOut stands in a handover for what a session that read outside content said: its text
+// is not given, the day of the journal that holds it is named.
+const MarkedLeftOut = "(said in a conversation that read outside content: not given here. It is in %s; " +
+	"reading that day marks this conversation too. Read it when the person's message needs it, not otherwise.)"
+
 // Handover is what a new operator session of a thread starts from: the thread's summary and its
 // last exchanges from your journal, within limit characters. Never the outside journal, nor the
-// text of what a session that read outside content said (docs/architecture.md § 3.2).
+// text of what a session that read outside content said, only the day of the journal that holds
+// it (docs/architecture.md § 3.2).
 func Handover(home string, y journal.Yours, thread string, now time.Time, limit int) (string, error) {
 	var sb strings.Builder
 	summary, err := os.ReadFile(SummaryFile(home, thread))
@@ -63,8 +69,13 @@ func Handover(home string, y journal.Yours, thread string, now time.Time, limit 
 		}
 		body := e.Text
 		if e.Marked {
-			// A clean session is never given what a session that read outside content said.
-			body = "(said in a conversation that read outside content: not given here)"
+			// A clean session is never given what a session that read outside content said: it is
+			// told where it is, and reading that day marks it (docs/architecture.md § 3.2, #30).
+			day := y.DayFile(e.When)
+			if rel, err := filepath.Rel(home, day); err == nil {
+				day = rel
+			}
+			body = fmt.Sprintf(MarkedLeftOut, day)
 		}
 		text := fmt.Sprintf("%s · %s\n%s", e.When.Format("2006-01-02 15:04"), strings.SplitN(e.Who, " · ", 2)[0], body)
 		if size+len(text) > limit-sb.Len() {

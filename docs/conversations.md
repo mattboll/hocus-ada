@@ -66,7 +66,9 @@ A resumed session reads again everything it holds at each message. It costs more
 Claude Code deletes its sessions after a while (30 days by default). So when her
 session becomes long or old, the code closes it: she updates the thread's summary, and the next
 message opens a new session that starts from that summary and the last exchanges. A marked
-exchange is left out of that handover, which says so without its text. For you,
+exchange is left out of that handover, which says so without its text and names the day of the
+journal that holds it: she reads it when your message comes back to it, and her new session is
+marked from then on. For you,
 nothing changes: the thread goes on. **[guaranteed]** for the handover; **[instructed]** for the
 quality of the summary.
 

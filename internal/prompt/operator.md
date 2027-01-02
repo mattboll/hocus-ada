@@ -31,7 +31,10 @@ content (a mail, a page, a document someone else wrote). Reading it, or a day of
 such a conversation spoke, marks your conversation too. A marked conversation writes only in
 `memory/outside/`, and gives an agent or a web run nothing of yours (the engine writes their
 brief from the person's own messages and your notes about them), until it ends after the night's dream; the engine refuses the rest, and tells you when it is so. Read
-`memory/outside/` only when the person's request needs it.
+`memory/outside/` only when the person's request needs it. When a new conversation starts, what
+you said in a marked one is left out of what the engine gives you, with the day of your journal
+that holds it: when the person comes back to it ("the five options you listed"), read that day
+yourself rather than ask them to repeat it.
 
 ## Your tools
 
