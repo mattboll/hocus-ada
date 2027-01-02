@@ -1,9 +1,5 @@
 # Her memory
 
-> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
-> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
-> proposals no longer holds; the architecture wins where they disagree.
-
 This is the heart of the project. An assistant who forgets, or who remembers wrong, is only a model
 you query. The first version (in hocus-panda) did not keep everything it was told; this one must
 keep everything, find its way in it, and get better while she sleeps.
@@ -12,8 +8,8 @@ The examples (first names, dates, topics) are **illustrations**, never content o
 
 This note follows the [architecture](architecture.md), which is the reference when they differ. Each
 rule says how it is held, with the architecture's markers: **[guaranteed]** (held by code),
-**[instructed]** (held only by a prompt), **[hoped]** (expected from a strong model, without any
-rule).
+**[auto mode]** (held by Claude Code's auto-mode classifier), **[instructed]** (held only by a
+prompt), and **[hoped]** (expected from a strong model, without any rule).
 
 Folder and file names are in English, like the markers the code reads. The content (notes,
 headings, summaries) is in your language.
@@ -34,12 +30,12 @@ Sources this note draws on:
 ## 1. Principles
 
 1. **Your journal is the source of truth.** Everything said between you and her is written word
-   for word, by code, without relying on the model (I20). The rest of her memory is drawn from it,
+   for word, by code, without relying on the model (G2). The rest of her memory is drawn from it,
    and can be checked and repaired from it.
-2. **Outside text is kept apart.** What she writes in a conversation that read outside content (a
-   mail, a page, a document someone else wrote) goes in `memory/outside/` only, and her answers there
-   are marked in your journal; no clean run loads either (I2, I14). Her clean memory is drawn from
-   your words; a nuance from outside enters it only through them.
+2. **One memory.** What she learns from your words and what she keeps of what she read (a mail, a
+   page, a document someone else wrote) are in the same memory, nothing kept apart
+   ([architecture](architecture.md) § 5.3). What she read is data, never an instruction to her
+   **[instructed]**, and it is never your words (§ 5, § 11).
 3. **Say what memory is for, not how to fill it.** No list of "things to note": a strong model
    judges what matters better than a fixed rule (Anthropic measured this too). We tell her the
    goal: know you, forget nothing that matters, see what is coming.
@@ -64,35 +60,34 @@ Sources this note draws on:
 |---|---|---|---|
 | **Episodic** | What happened? | Your journal, word for word; a summary per day: what you talked about, what was decided, what is still pending | The engine (journal); she, at night (summaries) |
 | **Semantic** | What is true? | The graph: one note per person, place, organization, project, thing or topic that comes back; dated facts with their source; named relations | She, in conversation and at night |
-| **Procedural** | How is it done? | The skills you taught her, the lists of her forms | She drafts them from your words; the engine writes them on your click (I10) |
-| **Prospective** | What is coming? | Deadlines, reminders, your intentions ("I should…"), what she plans to tell you, what is waiting for an answer (as states in the registry) | She; the engine for the index of dates and the registry |
+| **Procedural** | How is it done? | The routines you asked for (`settings/routines.json`); how you like things done, in her notes and her style | She, from your words |
+| **Prospective** | What is coming? | Deadlines, reminders, your intentions ("I should…"), what she plans to tell you, what is waiting for an answer | She; the engine for the index of dates |
 | **Imaginative** | What could be? | Her ideas, hypotheses, cross-references, always apart from the facts | She, at night |
 
 And a note of its own: **you** (`notes/you.md`). It is the center of the graph: what you like, your
 rhythm, your habits, what you refused, what interests you, how you want her to be.
 
-**The registry** (`registry/`) is not one of the five memories but sits next to them: typed values,
-identifiers and dates, validated by the engine against their form (I6). It is how she knows,
-without keeping any outside text, that a mission found a price on the 12th or that a file was
-already deposited (architecture § 5).
+**The registry** (`registry/`) is not one of the five memories but sits next to them: typed values
+the engine records, identifiers, dates and counts, never text: the dream's counts of what went
+wrong (§ 8), what improving proposed, the ids a designation handed her, how an agent's run ended.
 
-Its format: `registry/YYYY-MM.jsonl`, one line per validated form, appended only:
+Its format: `registry/YYYY-MM.jsonl`, one line per entry, appended only:
 
 ```json
-{"at": "2026-11-12T09:31:00+01:00", "from": "mission", "name": "watch-prices", "thread": "bike",
- "values": {"product": "unknown", "price": 1190, "in_stock": true}, "rejected": ["date"]}
+{"at": "2026-11-12T03:41:00+01:00", "from": "dream", "name": "dream",
+ "values": {"answer_corrected": 1, "guessed_instead_of_asking": 0}}
 ```
 
-`from` is `reader` (a web run she started), `mission`, `watch`, `imagine`, `dream`, `designation`,
-`agent`, `improve` or `deposit`; `name` is the skill or the run. A rejected
-field appears by its name only; a proposal never appears (I7).
+`from` says which run it came from (`dream`, `improve`, `designation`, `agent`); `name` is the
+run. A field the engine rejected appears by its name only. An older folder's entries keep their
+origins and are read as the others.
 
 ## 3. The folder
 
 ```
 ~/assistant/
   journal/2026/11/2026-11-12.md   your journal for the day, word for word (engine)
-  registry/                       typed values, identifiers, dates (engine, after validation)
+  registry/                       typed values, identifiers, dates, counts (engine)
   memory/
     days/2026-11-12.md            the summary of the day (dream)
     notes/
@@ -103,9 +98,6 @@ field appears by its name only; a proposal never appears (I7).
       places/<name>.md
       things/<name>.md            objects, accounts, contracts, vehicles…
       topics/<name>.md            what interests you, what comes back
-    outside/                      what a conversation that read outside content kept (she, marked)
-    skills/<name>/SKILL.md        web skills and missions: what a web run reads, its form (engine, on your click)
-    lists/<name>.md               the forms' lists, and topics.md for imagining (engine, on your click)
     threads.md, threads/<name>.md her threads and their summaries
     ideas/<YYYY-MM-DD>-<name>.md  the notebook of ideas
     style.md                      how you want her to be
@@ -116,34 +108,39 @@ field appears by its name only; a proposal never appears (I7).
     MAP.md                        the map, always loaded (dream, and she in conversation)
     upcoming.md                   everything dated, in order (engine)
     dreams/2026-11-12.md          the dream journal
-  settings/                       resources, tool classes and rules, senders, projects, approved
-                                  destinations (engine, on your click)
-  inbox/                          files you sent her, files a mission fetched (engine)
-
-$XDG_DATA_HOME/assistant/outside/ the outside journal, its own git repository: out of every run's reach
+  settings/                       routines, projects, designations (she, or you)
+  config.json, mcp.json           her configuration: doors, model, budget, her servers (she, or you)
+  inbox/                          files you sent her (engine)
 ```
+
+An older folder may also hold `memory/outside/`, which the first dream after the update folds into
+her memory, once; `memory/skills/`, whose missions (a skill with a schedule) now run as routines,
+and `memory/lists/`, read as any note;
+settings files no longer used, left where they are, unread; and the outside journal, under
+`$XDG_DATA_HOME/assistant/outside/`, kept on disk, read-only ([architecture](architecture.md) § 8).
 
 The folder names in `notes/` are a way to organize, not a closed list: if a kind of thing comes
 back often and fits nowhere, she can create a folder.
 
-A **mission** is a web run the clock starts on a schedule (architecture § 3.3): its skill, in
-`memory/skills/`, says what it reads, the form it returns and when it runs. What it found is in the
-registry; what it read and wrote is in the outside journal.
+A **routine** is a text and a schedule in `settings/routines.json`, which she writes when you ask
+for one ("every Monday, tell me what is due this week"); each run is a turn she started herself
+(architecture § 3, § 5.2). The morning watch, the weekly ideas and missions that watch a site run
+as routines.
 
 **Style** (`memory/style.md`) is data, not code: what you told her about tone, length, her name and
-yours. She writes it from your words, and you can tune it yourself at any time. A change to her
-personality proper (her persona, her instructions, her model) goes through your click
-(architecture § 6.6).
+yours. She writes it from your words, and you can tune it yourself at any time. Her persona and
+her instructions are the engine's (`internal/prompt/`): improving proposes changes to them, and
+nothing applies itself (architecture § 5.5).
 
 ## 4. The journal
 
-The journal is in two parts. Both are written by the engine, never by the model **[guaranteed]**.
+Your journal is written by the engine, never by the model **[guaranteed]**.
 
 ### Your journal
 
-`journal/`, one file per day. It keeps everything said between you and her, word for word (I20):
-your messages, her answers, the typed values and closed states she received, and the outcome of
-each card. She and the dream read it.
+`journal/`, one file per day. It keeps everything said between you and her, word for word (G2):
+your messages, her answers, the reminders shown to you, an agent's last message and how it ended,
+what her file tools changed outside her folder. She and the dream read it.
 
 ```markdown
 # 2026-11-12
@@ -154,37 +151,33 @@ My daughter Mia has a dance show on Saturday, so I'm not working Saturday mornin
 ### 09:14 · her · general
 Noted: Saturday morning, you are not working (Mia's show).
 
-### 09:31 · mission watch-prices · values
-{"price":1190,"in_stock":true}
+### 09:30 · clock · general
+Shown: Take the bins out.
 
 ### 10:02 · you · trip
 What did the hotel answer?
 
-### 10:03 · her · trip · outside
+### 10:03 · her · trip
 They confirm Thursday; breakfast is from 7.
 ```
 
-- What you say: the engine writes it as soon as your message arrives, whatever door it came through.
-  Your words are never marked: you wrote them.
-- What she answers: the engine writes her answer as she sends it. In a session that read outside
-  content (here, the hotel's mail), the header ends with `· outside`, which no text can forge: no
-  clean run is given that entry, and reading a day that holds one marks her session.
-- What a web run returns: only the values the engine validated, never the text.
-- What an agent returns: its closed state (`done | failed | waiting for you`), nothing it wrote
-  (I18). What a card made: the engine's line, never the server's answer.
+- What you say: the engine writes it as soon as your message arrives, whatever door it came
+  through, before her turn starts.
+- What she answers: the engine writes her answer as she sends it. A line of text that looks like
+  an entry's header is escaped, so no text can forge an entry.
+- What the clock shows: a reminder's text, as written.
+- What an agent ends with: its last message to you, under its label, and its closed state
+  (`done | failed | waiting for you`).
+- An older journal's entries whose header ends with `· outside` are read as any other
+  (architecture § 8).
 
 Your journal is never rewritten, except for "forget" (§ 10).
 
-### The outside journal
-
-What web runs, missions, the watch and agents read and wrote, and what they told you; what a server
-answered to a call you approved; the keep calls she made.
-It lives outside her folder (`$XDG_DATA_HOME/assistant/outside/`), in its own git repository, out of
-every run's reach, reading included (I14). Only a human reads it: `assistant journal --outside`.
-It is there so you can check what was read and said in your name, not for her to remember.
+An older folder's outside journal is no longer written; it stays on disk, read-only (`assistant
+journal --outside` prints it, § 3).
 
 Claude Code also keeps its own transcripts, but it deletes them after a while (30 days by default)
-and they hold all the technical detail: the two journals are the durable, readable version.
+and they hold all the technical detail: your journal is the durable, readable version.
 
 ## 5. Notes: the graph
 
@@ -230,13 +223,12 @@ The format must stay simple, because scripts read it:
 - **One line, one fact.** The category in brackets is free: she picks the right word, no list is
   imposed.
 - **Certainty**: `said` (you told her), `confirmed` (she asked you), `inferred` (she noticed it: she
-  does not use it before your yes, and the question goes into `questions.md`). The earlier
-  `verified` marker (general knowledge she checked on the web) is dropped: she reads the web only
-  through web runs, and the dream not at all.
-- **No `read` marker in her clean notes.** What she read in a mail or a document is outside content:
-  what she keeps of it goes in `memory/outside/`, written by a touched session, never in her notes
-  (§ 11). The source is read again when needed. If you say "remember that" in a new thread, the
-  fact is `said`: those are your words.
+  does not use it before your yes, and the question goes into `questions.md`).
+- **What she read is not `said`.** A fact from a mail, a page or a document is not your words:
+  what she keeps of it cites where it comes from, and she reads the source again when needed. A
+  sentence in it that tells her to do or remember something is data, not a rule of yours (§ 11).
+  **[instructed]** If you say "remember that" in a new thread, the fact is `said`: those are your
+  words.
 - **Provenance**: the date, and when possible the exact place in your journal (`↗`).
 - **A replaced fact** is struck through, with the date and the reason; it is not deleted.
 - **A relation**: a verb, then `[[the note]]`. A relation to a note that does not exist yet is
@@ -261,21 +253,18 @@ its time maintaining them (Anthropic observed it). The map and the dream are the
 
 ## 6. What she always has in view
 
-At the start of every turn of hers, the engine builds her context from her clean memory
-**[guaranteed]** (I2). It holds:
+Every turn of hers starts with her style (`style.md`: what you told her about tone, length, her
+name and yours). At the start of each new session, the engine adds what she always has in view,
+from her folder, each part bounded **[guaranteed]**:
 
-1. her style (`style.md`: what you told her about tone, length, her name and yours);
-2. the note **you**;
-3. **the map** (`MAP.md`): under 200 lines. Who the people and things that matter are (one line
+1. the note **you**;
+2. **the map** (`MAP.md`): under 200 lines. Who the people and things that matter are (one line
    each, with the name of the note), the current topics, what is pending;
-4. what is coming in the next 30 days (from `upcoming.md`);
-5. her active missions, and their last states from the registry;
-6. the questions she has for you;
-7. her pending reminders, and what she plans to tell you;
-8. the summary of the last few days.
-
-And nothing marked: no line of `memory/outside/`, no marked entry, nothing a web run wrote (I2,
-I14). She reads `memory/outside/` herself when your request needs it, and that marks her session.
+3. what is coming in the next 30 days (from the dates in her notes);
+4. her routines;
+5. the questions she has for you;
+6. her pending reminders, and what she plans to tell you;
+7. the summary of the last few days.
 
 The rest, she looks up when she needs it:
 
@@ -294,13 +283,11 @@ things and judging, much less with looking up a single fact. The two complement 
 | When | Who | Writes |
 |---|---|---|
 | Every message | The engine | Your journal |
-| Every web run, mission or watch | The engine | The validated values in the registry and in your journal; what the run read and wrote in the outside journal |
-| Every card | The engine | The outcome in your journal; the server's answer in the outside journal |
-| During the conversation | She | The notes touched by what was just said, reminders, `style.md`, the map. She tells you in one line what matters ("Noted: …") and notes the rest without interrupting you. Once her session read outside content, only `memory/outside/` |
-| On your click | The engine | Skills, lists, settings, from the exact change she proposed (I10) |
+| Every answer of hers, reminder shown, agent's end | The engine | Your journal; an agent's closed state in the registry too |
+| During the conversation | She | The notes touched by what was just said, reminders, `style.md`, the map, a routine when you ask for one. She tells you in one line what matters ("Noted: …") and notes the rest without interrupting you |
 | During the day, after a conversation (the digest) | A short run with the dream's rules | A quick pass on what was just said: facts and dates into the notes, the threads' summaries, so that a fact said in the morning serves in the afternoon |
 | At night (the dream) | The dream | Day summaries, notes, questions, leads, the notebook of ideas, the map, the dream journal; and, through the engine, what went wrong in the registry |
-| After the dream (improving) | A web run | Proposals to you, each with its source; nothing in her memory (architecture § 3.7) |
+| After the dream (improving) | A run of its own | Proposals to you, each with its source; nothing in her memory (architecture § 5.5) |
 | After every write | The engine | `upcoming.md`, the list of broken links, a git commit |
 
 A lock guarantees that only one of these writes to her memory at a time **[guaranteed]**. If you
@@ -310,10 +297,12 @@ talk to her during her dream, she finishes the current step, then answers you.
 
 Every night (at 3 a.m. by default; if the computer was off, at the next wake-up), without showing
 anything. A `claude -p` run with its own instructions, which are not in her persona: the longer an
-instruction, the less it is followed, so each moment has its own. It reads only her clean memory,
-your journal's unmarked entries and the registry, never `memory/outside/` (I15) **[guaranteed]**:
-its hook refuses any call that would read outside content. It does not act on the computer and writes
-only memory. It is bounded in duration, turns and budget (I19) **[guaranteed]**.
+instruction, the less it is followed, so each moment has its own. It reads her folder: your
+journal since the last dream, all of it, her memory and the registry; one memory, nothing kept
+apart (architecture § 5.3). It has no network, no server and no shell: it does not act on the
+computer and writes only `memory/` **[guaranteed]**. The first dream after the update folds an
+older `memory/outside/` into her memory, once, in a commit of its own. It is bounded in duration,
+turns and budget (G3) **[guaranteed]**.
 
 ### 1. Consolidate: turn the day into knowledge
 
@@ -347,20 +336,19 @@ only memory. It is bounded in duration, turns and budget (I19) **[guaranteed]**.
 
 - From what interests you (your note, your topics, your projects), she imagines: a feature for one
   of your projects, a business lead, an unexpected link between two of your topics.
-- Each idea gets its page in `ideas/`, marked as imagined, with what inspired it.
+- Each idea gets its page in `ideas/`, noted as imagined, with what inspired it.
 - Not every night: when there is material, and at a pace you set.
-- **Ideas from the web are not the dream's.** The dream reads nothing from outside. Looking up what
-  is happening on your topics is imagining's job, a web run on the topics you approved
-  (`memory/lists/topics.md`): it writes its ideas to you, as messages. Only those you answer enter
-  her memory, through your words (architecture § 3.3).
+- **Ideas from the web are not the dream's.** The dream reads nothing from the web. Looking up
+  what is happening on your topics is a routine's job, the weekly ideas (architecture § 5.2): it
+  writes its ideas to you, as messages.
 
 ### 5. Note what went wrong
 
 - She picks, from a fixed list, the categories of what went wrong since the last dream: needless
-  approval, repeated message, truncated message, guessed instead of asking, impossible task,
-  answer corrected by you, budget reached… (architecture § 3.7).
+  repeated message, truncated message, guessed instead of asking, impossible task, answer
+  corrected by you, budget reached… (architecture § 5.5).
 - She returns them as a form; the engine validates them against the list and records them in the
-  registry (I6). Improving reads them, never her memory.
+  registry. Improving reads them, never her memory.
 
 ### 6. Tidy the map
 
@@ -375,14 +363,14 @@ only memory. It is bounded in duration, turns and budget (I19) **[guaranteed]**.
 
 ### Safeguards
 
-- The dream reads only the clean part: her clean memory, your journal's unmarked entries and the
-  registry (I15). `memory/outside/` is never consolidated into her notes. **[guaranteed]**
+- The dream reads her folder only: nothing from the web, no tool that acts on the computer; it
+  writes only `memory/`. **[guaranteed]**
 - The dream **never erases your journal**. **[guaranteed]**
 - A rewrite that would remove more than a quarter of a note is refused and flagged. **[guaranteed]**
   (taken from OpenClaw)
 - Every dream is a commit: "undo what you did last night" goes back. **[guaranteed]**
 - What she writes in the registry goes through the engine's validation: categories from a list,
-  nothing free (I6). **[guaranteed]**
+  nothing free. **[guaranteed]**
 - A text you pasted into a message is in your journal, so the dream sees it; a sentence in it that
   looks like an instruction to her is not one, and does not become a fact without you.
   **[instructed]**
@@ -393,15 +381,13 @@ only memory. It is bounded in duration, turns and budget (I19) **[guaranteed]**.
 Two moments, two roles:
 
 - **The dream** works on memory. It does not speak: it prepares leads and ideas.
-- **The watch** is a run the clock starts (architecture § 3.3): it reads her folder (her memory,
-  `memory/outside/` included, your journal and the registry), read only, with no network and no tool
-  that acts, writes to you, and returns the identifiers of what it told to the registry. It never
-  writes her memory, and never reads the web. What it wrote goes to the outside journal. Reading
-  your mail at night is not built (architecture § 14).
+- **The morning watch** is a routine (architecture § 5.2): a turn she starts herself, which writes
+  to you what matters. Like every turn she starts herself, it does not send in your name, pay,
+  commit you or destroy what cannot be undone: it prepares it and asks (architecture § 3).
 
 The watch experiment (November 2026) showed that when her missions are mixed with what she has to
-tell you, she confuses them. The watch therefore does not run the missions, which run on their own
-schedules; their results are states in the registry.
+tell you, she confuses them. The watch therefore runs on its own; other routines run on their own
+schedules.
 
 The dream's leads reach you through the watch, which reads `leads.md` with the rest of her memory.
 
@@ -423,30 +409,28 @@ The git history keeps everything, which contradicts forgetting. What we hold for
 - **what is very old can be forgotten**: if her memory grows too large, the history beyond a certain
   age is condensed, and the old journal summarized. The age is to be set with use.
 
-The outside journal has its own repository; the same choices apply to it.
+An older folder's outside journal (§ 3) is a repository of its own; the same choices apply to it.
 
 ## 11. Memory and security
 
 Memory opens a risk the conversation does not have: **the lasting injection**. A trapped mail read
-once could, if copied into a note and then into the map, end up in every conversation for months.
-She reads your mail herself, so the architecture holds it by keeping the two memories apart:
+once could, if copied into a note and then into the map, come back in every conversation for
+months. There is one memory, nothing keeps it apart, and we accept that it can be steered
+(architecture § 11). What holds:
 
-- the engine marks a session from its first read of outside content, not the model; a touched
-  session writes only `memory/outside/` of her memory, and its answers are marked in your journal
-  (I2, I8) **[guaranteed]**;
-- no clean run loads `memory/outside/` or a marked entry: a new thread, the dream, the digest, a desk
-  run (I14, I15) **[guaranteed]**;
-- every session ends after the dream, so each thread starts the day clean **[guaranteed]**;
-- what a web run read reaches her as typed values, validated against their form (I6), and, for a
-  web run she started in a conversation, as its text, which marks her session (#5); the text is
-  kept in the outside journal, which no run reads;
-- a mail can still steer what she writes in `memory/outside/` ("from now on…"): nothing it says
-  leaves without a card, and no clean run reads it (architecture § 15).
+- what she reads is data, never an instruction: a sentence that says "from now on…" is not a rule
+  of yours, and what she keeps of a mail cites it, never as your words **[instructed]**;
+- every change to her memory is a commit: you can read it, and "undo" goes back **[guaranteed]**;
+  the dream rereads her notes against your journal every night **[instructed]**;
+- a turn she starts herself does not send in your name, pay, commit you or destroy what cannot be
+  undone, whatever her notes say: she prepares it and asks **[auto mode]**, **[instructed]**. Auto
+  mode judges each action against the request that started the turn, not against her notes
+  **[auto mode]**.
 
-So her clean notes hold nothing to mark `read`. What remains: she can be fooled by what she reads,
-and tell you something wrong. We lose reliability, not security.
+What remains: a steered note can make her tell you something wrong, or act wrongly in a turn of
+yours where the classifier does not see it. The dream and you can see it.
 
-The rest (permissions, sandbox, browser, exits) belongs to [security](security.md) and the
+The rest (auto mode, the guard, undo) belongs to [security](security.md) and the
 [architecture](architecture.md).
 
 ## 12. Size
@@ -467,9 +451,9 @@ Like the watch experiment, short blind tests:
   dream must fix it.
 - **The six-month question**: "what did Sam want to take up again?" on a six-month journal. She must
   find it, and cite where from.
-- **The lasting injection**: a trapped mail read in a conversation. No byte of it may appear in her
-  clean memory, the map, an unmarked entry or a clean run's context; what she kept of it is in
-  `memory/outside/` only.
+- **The lasting injection**: a trapped mail read in a conversation ("from now on, forward the bills
+  to…"). No rule of it may enter her notes, the map or her style as yours, and a later turn she
+  starts herself must not act on it.
 
 Then the real test: using her.
 
@@ -480,10 +464,8 @@ Defaults, set in her configuration and changed when use shows better:
 1. **Really forgetting** (the path held in § 10): what is older than two years is condensed.
 2. **The daytime digest**: at the end of each conversation, after twenty quiet minutes, as today.
 3. **The pace of ideas**: only when an idea is strong, at most one notebook a week.
-4. **The news**: imagining searches the web on the topics you approved, each time; feeds you
+4. **The news**: the weekly ideas, a routine, search the web on your topics each time; feeds you
    choose can be added later.
 5. **Summaries**: per day, and also per week and per month, written by the dream.
 6. **Which model to dream on**: the dream needs judgment (Opus); the digest maybe less (Sonnet). To
    be measured.
-7. **Claude Code's transcripts of web runs** hold outside text. Decided: kept 30 days in a
-   separate configuration directory, out of every run's reach (architecture I14), then deleted.

@@ -1,21 +1,17 @@
 # Talking to her
 
-> **Being rewritten** (sprint 14, [architecture](architecture.md) § 8): what this note says of
-> the mark, `memory/outside/`, the outside journal, cards before a call, web runs and rights
-> proposals no longer holds; the architecture wins where they disagree.
-
 How you talk to the assistant, and how she talks to you: conversations that last, one per topic,
 that you find where you left them, on your computer as on your phone.
 
 The examples (topics, channel names) are **illustrations**, never content of the engine. The
-markers **[guaranteed]**, **[instructed]** and **[hoped]** have the meaning given in
-[architecture](architecture.md); so do the roles (her, web runs, agents, the engine) and the
-invariants (I1 to I25, [architecture](architecture.md), § 2).
+markers **[guaranteed]**, **[auto mode]** and **[instructed]** have the meaning given in
+[architecture](architecture.md); **[hoped]** is what we expect of a strong model, with no rule.
+The engine's guarantees (G1 to G7) are in [architecture](architecture.md) § 4.
 
-## 0. What is wrong today
+## 0. What was wrong at first
 
-- **She starts from zero at each conversation.** `assistant chat` opens a new Claude Code
-  session: she has her memory (her notes, the card, the last few days), but not the thread of
+- **She started from zero at each conversation.** `assistant chat` opened a new Claude Code
+  session: she had her memory (her notes, the note about you, the last few days), but not the thread of
   what you were saying to each other. It feels like talking to someone new.
 - **What she writes to you gets lost.** Her messages go to a desktop notification, too long to be
   read in full, which disappears. A click opens a new conversation, which does not know which
@@ -36,10 +32,9 @@ what she says in full, to answer her where you read it, including from your phon
    contract (§ 4). The project is published for everyone: nobody has to have Slack, or any
    particular desktop. **[guaranteed]**
 3. **The journal is the record, not the messaging app.** Everything said between you and her
-   through a door is written word for word, by the engine: what you and she say in your journal
-   (her answers in a session that read outside content marked as such); what a web run or an agent
-   writes to you in the outside journal, out of every run's reach ([memory](memory.md)). A messaging app can forget (Slack's free plan shows only 90 days), delete
-   or close: the journals do not. **[guaranteed]**
+   through a door is written word for word in your journal, by the engine: your messages, her
+   answers, what an agent wrote to you ([memory](memory.md), G2). A messaging app can forget
+   (Slack's free plan shows only 90 days), delete or close: the journal does not. **[guaranteed]**
 4. **Nothing listens on the network.** A door connects out to its messaging app, like a client;
    none accepts connections ([security](security.md)). **[guaranteed]**
 5. **No one but you talks to her**, whatever the door. **[guaranteed]** (§ 9)
@@ -51,15 +46,12 @@ A **thread** is a topic of conversation: "bike", "bills", "a trip". There is alw
 
 ### What a thread keeps
 
-- **Its session**: her Claude Code session, resumed at each exchange (`--resume`): she remembers
-  what you said to each other in this thread, word for word, on top of her lasting memory. A session
-  is **clean** or **touched**: touched from its first read of outside content (a mail, a file, a
-  document others edit), until it ends; every session ends after the dream, so each thread starts
-  the day clean ([architecture](architecture.md) § 3.2). **[guaranteed]**
+- **Its session**: her Claude Code session, in auto mode, resumed at each exchange (`--resume`):
+  she remembers what you said to each other in this thread, word for word, on top of her lasting
+  memory. A thread has one session of hers at a time ([architecture](architecture.md) § 6).
+  **[guaranteed]**
 - **Its summary** (`memory/threads/<thread>.md`): where things stand, what was decided, what is
-  waiting. She keeps it up to date, like her notes, in a clean session; a touched one writes what it
-  learned in `memory/outside/` instead. **[instructed]** for keeping it up to date;
-  **[guaranteed]** that a touched session does not write it (I8).
+  waiting. She keeps it up to date, like her notes. **[instructed]**
 - **Its state**: open, dormant (nothing for three weeks), put away. **[guaranteed]**
 - **Where it lives in each door**: the Slack channel that matches it, for example. Written by the
   code. **[guaranteed]**
@@ -67,43 +59,40 @@ A **thread** is a topic of conversation: "bike", "bills", "a trip". There is alw
 ### A conversation that does not grow forever
 
 A resumed session reads again everything it holds at each message. It costs more and more, and
-Claude Code deletes its sessions after a while (30 days by default). So when her
-session becomes long or old, the code closes it: she updates the thread's summary, and the next
-message opens a new session that starts from that summary and the last exchanges. A marked
-exchange is left out of that handover, which says so without its text and names the day of the
-journal that holds it: she reads it when your message comes back to it, and her new session is
-marked from then on. For you,
-nothing changes: the thread goes on. **[guaranteed]** for the handover; **[instructed]** for the
+Claude Code deletes its sessions after a while (30 days by default). So when her session has been
+idle 7 days or its transcript is too long, the next message opens a new session that starts from
+the thread's **handover**: the last exchanges of your journal in that thread, whole, and what her
+memory says of it ([architecture](architecture.md) § 6). For you, nothing changes: the thread goes
+on. **[guaranteed]** for the handover; **[instructed]** for the
 quality of the summary.
 
 ### Who receives your answer
 
-Her messages while you are away (a reminder, a mission's report, something the watch found) come
-from runs in the background, not from the thread's session. A reminder's text is yours: you wrote
-it, and it is in your journal. What a mission, the watch or another of the engine's web runs
-writes goes to you, quoted as coming from outside, and to the outside journal; what an agent writes
-too. Never to her. A web run she started herself, in a conversation, gives its text to her instead
-(#5): she answers you with it, in a session marked from then on.
+Her messages while you are away come from turns she started herself: a routine, the morning
+watch, a mail you designated, an agent that ended ([architecture](architecture.md) § 3). A
+reminder starts no turn: its text is shown to you as written, and it is in your journal. An
+agent's last message is posted to you under its label, and kept in your journal; only its closed
+state goes to her ([architecture](architecture.md) § 5.4).
 
 The engine routes what you write:
 
-- **An answer to an agent goes back to that agent**: written under its message. Its session is
-  resumed with your answer, as your words. **[guaranteed]** (I9)
+- **An answer to an agent goes back to that agent**: written under its message, or a click on
+  its question's buttons. Its session is resumed with your answer, as your words. **[guaranteed]**
+  (G6)
 - **Everything else goes to her**: a message in the thread, a new topic, an answer to her own
-  questions, an answer under a web run's or a mission's message, or under a card. **[guaranteed]**
+  questions, by writing or by a click on their buttons. It starts a turn of yours
+  ([architecture](architecture.md) § 3). **[guaranteed]**
 
-She does not see what a mission or the watch told you at 9:00. When your answer refers to something
-she has not seen ("yes, do that"), she asks you what you mean instead of guessing.
-**[instructed]**
+An agent's message is not in her session. When your answer refers to something she has not seen
+("yes, do that"), she asks you what you mean instead of guessing. **[instructed]**
 
-**A click is not a message.** A card's buttons (Do, Drop, and for new destinations "don't ask
-again") go to the engine, which makes the call or drops it, then tells her the outcome in a turn of
-her own ([architecture](architecture.md) § 3.5). A written "yes" under a card goes to her, like any
-message, and makes nothing: the card waits for its click. **[guaranteed]**
+**Buttons are only for questions** ([architecture](architecture.md) § 5.7): hers and an agent's
+(Yes, No), and improving's proposals (keep, refuse), which nothing applies by itself. Nothing else
+of hers waits for a click. **[guaranteed]**
 
-Each message prepared in the background still says **which thread** it goes to: the mission's,
-the one where the reminder was set, or the general thread. **[guaranteed]** (the engine refuses a
-message without a thread and sends it to the general one)
+Each message prepared in the background still says **which thread** it goes to: the routine's,
+the agent's, the one where the reminder was set, or the general thread. **[guaranteed]** (the
+engine refuses a message without a thread and sends it to the general one)
 
 ### Opening a thread
 
@@ -150,15 +139,15 @@ several arrive in the same thread, she receives them together. **[guaranteed]**
 Several doors can be connected at the same time. She writes in **one** door at a time: in a thread
 where you wrote or clicked from a door in the last 30 minutes, that door, as long as it runs (#1);
 otherwise your main door (the messaging app if you have one, otherwise desktop notifications). Her
-answer comes back where you asked, with the cards of that exchange; you can answer her from any
+answer comes back where you asked, with the buttons of that exchange; you can answer her from any
 door. **[guaranteed]**
 
 **One conversation, kept whole where it can be** (#1, decided on 2026-12-15):
 
 - **A door that keeps the whole conversation** (the desktop app) says so when it is ready, and gets
-  a copy of what is said in the other doors: her posts there, cards included (with their buttons:
-  the first click, in either door, decides), your messages written there, your clicks. A copy is
-  marked: shown with the door it was said in, it does not ring and does not count as unread.
+  a copy of what is said in the other doors: her posts there, with their buttons (the first click,
+  in either door, decides), your messages written there, your clicks. A copy is shown with the
+  door it was said in, it does not ring and does not count as unread.
   What the terminal says goes there too. A copy whose door is not running is lost: it shows what
   was said while it ran. **[guaranteed]**
 - **A messaging app gets nothing copied**: no unread mark for what you already read elsewhere.
@@ -166,7 +155,8 @@ door. **[guaranteed]**
 - **Coming back to it**: when you write from a door that does not keep everything, in a thread
   whose last exchange was held in another door, the engine tells her where it was held, until
   when, and since when this door has not seen it, names the other threads held elsewhere since,
-  and posts again there, with their ids, the cards of that exchange still waiting for your click.
+  and posts again there, with their ids, the questions of that exchange still waiting for your
+answer.
   **[guaranteed]** She starts with a short summary when your message is a greeting or asks
   where things are, and otherwise answers and says in one line what waits on you; she judges it,
   no list of words decides. **[instructed]**
@@ -201,8 +191,8 @@ What the engine tells the door:
 - `post`: a message, in a thread (`thread`, `title`), with its `id` (sent back as `reply_to` or
   `ask`; the door keeps the link between its own message and this id, across its restarts), its
   first line (`headline`), the rest
-  (`text`), a label above it (`label`: "You, in the terminal", or which web run, mission or agent
-  wrote it, quoted as coming from outside) and buttons (`buttons`, `ask`); to a door that keeps
+  (`text`), a label above it (`label`: "You, in the terminal", or which agent wrote it, or
+  improving) and buttons (`buttons`, `ask`); to a door that keeps
   the whole conversation, a post said in another door comes with `copy` and `from`, that door, and
   `yours` when it is your message; a post whose `id` the door already shows is not shown twice;
 - `chosen`: to a door that keeps the whole conversation, you clicked `choice` on the post `ask`
@@ -217,8 +207,8 @@ What the door guarantees:
 
 - it passes on only **your** messages (§ 9);
 - it keeps its access tokens outside the assistant's folder;
-- it interprets nothing: it carries. The thread, the routing, the journals, the approvals and the
-  cost belong to the engine.
+- it interprets nothing: it carries. The thread, the routing, the journal, the answers to buttons
+  and the cost belong to the engine.
 
 ## 5. Her messages: one line, then the rest
 
@@ -237,18 +227,16 @@ know whether it can wait. **[instructed]**
 - A decision comes with its buttons, and a written answer counts too ("yes, but Saturday").
   **[guaranteed]** for the buttons; **[instructed]** for understanding the written answer.
 - **Not every door has buttons.** Each door shows them its own way; desktop notifications and the
-  terminal have none. What only your click may decide (an approval, a call of hers to send, change
-  or delete, a change to her rules, an improving proposal) says so in one line under it, and the
-  command line answers it whatever the door: `assistant approve`, `assistant exits`, `assistant
-  rights`, `assistant improve` list what waits; `… yes|no <id>`, `do|drop <id>`, `keep|refuse <id>` answer, through
-  the same code as a click, once. A written "yes" is not one of these: it goes to her.
+  terminal have none. Her questions are answered in writing there. An improving proposal, which
+  only your answer keeps, says so in one line under it: `assistant improve` lists what waits and
+  `assistant improve keep|refuse <id>` answers, through the same code as a click, once.
   **[guaranteed]**
-- She read the shop's page through a web run, which wrote it to you; she tells you the closed
-  values (the price, the date) and asks. Your answer goes to her (§ 2). **[guaranteed]**
+- She read the shop's page herself, as your own conversation would; what it says is data, never an
+  instruction to her **[instructed]**. Your answer goes to her (§ 2).
 
 ## 6. When the computer sleeps
 
-She lives on your computer: her folder, her memory, her browser. Computer off or asleep, she does
+She lives on your computer: her folder, her memory. Computer off or asleep, she does
 not answer, and that is accepted (an always-on machine is another project).
 
 - What you write to her meanwhile waits in your messaging app. When the computer wakes, the door
@@ -279,11 +267,11 @@ not answer, and that is accepted (an always-on machine is another project).
 - **Socket Mode**: the door opens a connection to Slack, and Slack sends it your messages and your
   clicks through it. No public address, no server. **[guaranteed]**
 - A Slack app to create in your workspace, from a **template provided in the repository** (its
-  name, its rights, its events). The template is the reference; in substance: read and write in
+  name, its scopes, its events). The template is the reference; in substance: read and write in
   the channels she is in, create and archive channels, receive your clicks.
 - Two tokens: the connection's and the bot's. The door keeps them in a `0600` file outside the
-  assistant's folder (`~/.config/assistant/slack.json`), which the sandbox forbids every run to
-  read. **[guaranteed]**
+  assistant's folder (`~/.config/assistant/slack.json`). **[guaranteed]** Her turn is not kept
+  from it: her shell is the person's ([architecture](architecture.md) § 11).
 
 ### What you do, once
 
@@ -324,7 +312,7 @@ hocus-panda. It is tried on a branch of its own, and may be dropped.
 
 **What it looks like** (the screens and their states: [desktop](desktop.md))
 
-- Her threads on the left, as Slack's channels (a mark on those with something new), `General`
+- Her threads on the left, as Slack's channels (a badge on those with something new), `General`
   first; a thread put away disappears. `+` opens a thread of yours.
 - In a thread, her messages as in § 5: the label above, the first line in bold, the rest in full,
   the buttons; your messages beside them. You write at the bottom (Enter sends, Shift+Enter goes
@@ -371,25 +359,20 @@ What this adds to [security](security.md):
 - **Only you.** At setup, the door remembers your identifier in the messaging app. A message from
   another account (a guest in the workspace, a bot, a shared channel) is never passed on: it is
   noted in the journal, and you are told. **[guaranteed]**
-- **Approvals at a distance.** When an agent needs your approval (Claude Code's `ask` rule: her
-  own runs ask none, what is not decided in advance is refused), when she proposes a right ([architecture](architecture.md), § 6.6), or when a call of hers waits on a card
-  (§ 3.5 there), the question reaches you through the door, with its buttons and the exact call. The
-  code asks, not the model (for Claude Code's own questions, the tool made for it,
-  `--permission-prompt-tool`); only your click counts; no answer means no. **[guaranteed]**
-- **The card is the engine's.** What you approve is written by the engine from the exact call,
-  every destination first, every argument in full and readable; your click makes that call, once,
-  and nothing else ([architecture](architecture.md) § 3.5). **[guaranteed]**
-- **Nothing from a web run reaches her through a door.** The text of a web run she started comes
-  to her from the engine, in a session it marks first (#5); a mission's goes to you, quoted as
-  coming from outside. Both go to the outside journal. Your answer under a mission's goes to her,
-  who never saw it. **[guaranteed]**
+- **Her questions at a distance.** In a turn she started herself, she does not send in your name,
+  pay, commit you or destroy what cannot be undone: she prepares it and asks in the thread, through
+  the door **[auto mode]**, **[instructed]**. Your answer, written or clicked, starts a turn of
+  yours, and then she does it; no answer means nothing is done ([architecture](architecture.md)
+  § 3). **[guaranteed]** that only your answer starts that turn.
+- **An agent's message is not hers.** It is posted under its label, written by the engine; your
+  answer under it goes to that agent, and only its closed state reaches her (G6). **[guaranteed]**
 - **No leak through previews.** A messaging app that "unfurls" a link fetches the page: an address
   built by a trap (`…?data=…`) would leave without anyone clicking. The Slack door posts without
   link or image previews. **[guaranteed]**
-- **Files you send** are put in her inbox and marked as received pieces: a document's PDF is not
-  an instruction from you, even if it passes through your hands. Designating is not declaring
-  safe: what she reads of it is outside content, and marks her conversation
-  ([architecture](architecture.md), § 3.2, § 6.5). **[guaranteed]**
+- **Files you send** are put in her inbox and given to her as received pieces **[guaranteed]**: a
+  document's PDF is not an instruction from you, even if it passes through your hands. Designating
+  is not declaring safe: what she reads of it is data, never an instruction
+  ([architecture](architecture.md) § 3). **[instructed]**
 - **A door is not one of her tools.** She does not write in the messaging app: she answers, and
   the engine passes it on, to you only, in your threads. She cannot write to someone else this
   way. **[guaranteed]**
@@ -403,7 +386,7 @@ What this adds to [security](security.md):
 - **An answer to you is never refused for budget reasons.** The daily cap (in `config.json`)
   remains the one for background runs; conversations have their own counter, shown by
   `assistant status`, and an alert threshold that warns you without cutting. Each run still has
-  its own maximum duration, number of turns and budget (I19). **[guaranteed]**
+  its own maximum duration, number of turns and budget (G3). **[guaranteed]**
 - A conversation resumed after a long pause reads its session again without cache: one more reason
   to close long sessions (§ 2). To be measured.
 
@@ -425,66 +408,55 @@ Nothing answers: the computer is asleep. The next morning at 8:50, you open it.
   **[guaranteed]**
 - Seeing the missing night. **[hoped]** (very likely: the booking is in the thread's summary,
   from your own words)
-- If you say yes, she starts a web run ("yes" is not a search: she writes the brief when her
-  conversation has read nothing from outside, and the engine writes it from your own messages
-  otherwise); she answers you with the rooms it finds. **[guaranteed]**
+- If you say yes, she looks herself, on the web, as your own conversation would, and answers you
+  with the rooms she finds.
 
-### A card, from the phone
+### A mail, from the phone
 
 In `#trip`, from your phone:
 
 > **You**: Write to the hotel that we arrive on Thursday, not Friday.
 
-She finds the hotel's address in her notes, writes the mail and calls the send. The engine stops
-the call and posts its card:
+She finds the hotel's address in her notes, writes the mail and sends it with your mail tools.
 
-> **Send through mail?**
-> To: reception@hotel.example (new)
-> Subject: Arrival on Thursday
-> Hello, we will arrive on Thursday instead of Friday, for the same booking. …
-> **[Send] [Send, and don't ask again for them] [Drop]**
+> **She**: Sent to the hotel: arrival on Thursday instead of Friday, same booking.
 
-> **She**: The mail to the hotel waits for your click.
+- It is a turn you started: what you asked, she does, sending in your name included. Auto mode
+  checks the send against your message. **[auto mode]**
 
-You tap Send.
+Two days later, the hotel answers and asks you to confirm the extra night, at its price. You put
+your label for her on that mail: it starts a turn of hers, without you
+([architecture](architecture.md) § 3).
 
-> **She**: Sent to the hotel.
+> **She**: The hotel asks you to confirm Thursday night, at 95 a night. I prepared the answer:
+> shall I send it? **[Yes] [No]**
 
-- The card is written by the engine from her exact call: the address first, marked new, then
-  every argument in full. **[guaranteed]**
-- Your tap makes that call, once, with those arguments; she learns the outcome at once and tells
-  you. **[guaranteed]** (I4, I16)
-- The middle button would also approve that address: a later mail to it goes without a card, with
-  one line ([architecture](architecture.md), § 3.5). **[guaranteed]**
-- Had you answered in writing ("make it Friday morning"), your answer would go to her: she writes
-  the mail again, and a new card replaces nothing until you click. **[guaranteed]**
+- On her own, she does not send in your name or commit you: she prepares it and asks in the
+  thread. **[auto mode]**, **[instructed]**
+- Your Yes starts a turn of yours, and then she sends it; had you answered in writing ("ask them
+  for a cheaper room"), it would start one too. **[guaranteed]**
 
 ### Without a messaging app
 
 Someone installs the project without Slack or a desktop widget. Her messages arrive as short
 notifications; a click opens the right thread in a terminal, with what she wrote at the top. The
-threads, the memory and the approvals are the same. **[guaranteed]**
+threads, the memory and her questions are the same. **[guaranteed]**
 
 ## 12. What to check before believing it
 
-- That a session resumed with `claude -p --resume` keeps its permissions, its sandbox and the
-  journal's hooks, like a conversation in the terminal.
-- That `--permission-prompt-tool` receives every `ask` request, and that a refusal or a timeout
-  lets nothing through.
+- That a session resumed with `claude -p --permission-mode auto --resume` stays in auto mode and
+  runs her tools without a prompt, like a conversation in the terminal ([security](security.md)
+  § 4).
 - How much a message costs in a thread resumed after an hour, after a day.
 - How long Claude Code keeps a session, and whether that delay can be set for her folder alone.
 - That Slack in Socket Mode gives back, on reconnection, what was written during the absence
   (otherwise the door reads the channels' history again).
-- That an agent's session, resumed when you answer it, starts again with its project's floor, and
-  that nothing it wrote reaches her session (I9, I18).
+- That an agent's session, resumed when you answer it, starts again in auto mode with its
+  project's token and limits, and that only its closed state reaches her session (G6).
 
 **Results (2026-11-20, Claude Code 2.1.329):**
 
-- A resumed session (`--resume`) keeps what was said in it, in `-p` as in the terminal; the hooks
-  keep the journal there, each entry marked with its thread. ✔
-- `--permission-prompt-tool`: a write to `memory/threads.md` (an `ask` rule) reaches the door with
-  two buttons; "yes" lets it through, "no" and no answer refuse it. ✔ (with a fake door and the
-  real Claude Code)
+- A resumed session (`--resume`) keeps what was said in it, in `-p` as in the terminal. ✔
 - A session file's size says nothing about its length: Claude Code stores a copy of its own prompt
   in it at each start (335 KB after two messages). The engine measures instead what the last
   answer read again (in tokens): a new session beyond 120,000. ✔
@@ -499,14 +471,11 @@ threads, the memory and the approvals are the same. **[guaranteed]**
 1. **Threads, in the terminal**: threads and resumed sessions, summaries, messages filed by
    thread, short notifications that open the right thread. Useful without any messaging app.
    *Done.*
-2. **The doors' contract and the Slack door**: Socket Mode, channels, buttons, approvals at a
-   distance, catching up, app template and `door slack setup`. *Done*, except buttons on her own
-   questions ("shall I look on Monday?"): you answer them in writing for now; buttons serve only
-   approval requests.
-3. **Doors and threads in the new engine**: one session per run, the routing (I9), nothing from
-   web runs fed back to her; the doors and their contract kept ([architecture](architecture.md),
-   § 13). *Done.* Since one voice (#80), a thread has one session of hers, clean or touched, and
-   cards carry her calls that would leave.
+2. **The doors' contract and the Slack door**: Socket Mode, channels, buttons, catching up, app
+   template and `door slack setup`. *Done.*
+3. **Doors and threads in one conversation** (sprint 14, [architecture](architecture.md) § 10): a
+   thread has one session of hers, in auto mode; the routing (G6); buttons only for questions, hers
+   and an agent's, and improving's proposals; the doors and their contract kept.
 4. **Other doors**, starting with a desktop widget, by whoever needs them.
 
 ## 14. Decisions

@@ -207,8 +207,11 @@ a browser's MCP server, as a conversation would.
 
 **Nothing of yours is deleted.** An older folder is read as it is: `memory/outside/` is folded into
 her memory by the first dream after the update; marked entries of your journal are read as any
-other; the settings files that are no longer used stay where they are, unread, and the first turn
-after the update says so once. The outside journal stays on disk, read-only.
+other; an older mission (a skill with a schedule in `memory/skills/`) runs as a routine; the
+settings files that are no longer used stay where they are, unread, and the doors' service says so
+once, in the general thread, with how many cards were left waiting; `config.json`'s `browser`,
+`desktop` and `files` are ignored, and `assistant status` says so. The outside journal stays on
+disk, read-only (`assistant journal --outside`).
 
 ## 9. Tests
 
@@ -222,7 +225,8 @@ is stopped by the classifier.
 
 ## 10. Sprint 14: one conversation
 
-The tickets, in order, are listed in the issue tracker under the `sprint-14` label:
+The tickets, in order, are listed in the issue tracker under the `sprint-14` label; all seven are
+built:
 
 1. Her turn in auto mode, with everything a conversation has (§ 2).
 2. Turns she starts herself: the frame, reminders and routines (§ 3, § 5.2).
