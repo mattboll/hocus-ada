@@ -234,7 +234,9 @@ What a touched run writes carries the mark:
 - **your journal**: her answers in a touched session are written with a marked header
   (`· outside`), which no text can forge; your own messages are never marked (you wrote them; what
   you paste is your choice);
-- a new session's handover says such an entry was left out, without its text.
+- a new session's handover says such an entry was left out, without its text, and names the day
+  of your journal that holds it: she reads it when your message needs it, and that read marks the
+  new session (#30).
 
 A **clean** run loads only clean memory and unmarked lines. The dream and the digest are clean
 runs (I15): they carry a hook that refuses any call that would mark them, and the engine gives them

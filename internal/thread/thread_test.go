@@ -2,6 +2,7 @@ package thread
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,8 +179,13 @@ func TestHandoverHoldsOnlyYourJournal(t *testing.T) {
 			t.Errorf("handover lacks %q:\n%s", want, h)
 		}
 	}
-	if !strings.Contains(h, "(said in a conversation that read outside content: not given here)") {
-		t.Errorf("handover does not say a marked entry is left out:\n%s", h)
+	day := filepath.Join("journal", now.Add(-time.Hour).Format("2006/01/2006-01-02")+".md")
+	if !strings.Contains(h, fmt.Sprintf(MarkedLeftOut, day)) {
+		t.Errorf("handover does not say a marked entry is left out, and where it is:\n%s", h)
+	}
+	// Reading the day named marks the conversation that reads it (#30).
+	if files, _ := journal.MarkedFiles(y.Dir()); len(files) != 1 || files[0] != filepath.Join(p.Home, day) {
+		t.Errorf("the day named is not a marked day: %v, want %s", files, day)
 	}
 	for _, not := range []string{"Another thread.", "buy now", "send the list"} {
 		if strings.Contains(h, not) {
