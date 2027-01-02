@@ -15,7 +15,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	engine "github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
@@ -247,16 +246,13 @@ func cmdStatus(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(out, "Doors: none (desktop notifications and the terminal)")
 	} else {
 		state := "not running"
-		if _, err := os.Stat(door.AskSocket(p)); err == nil {
+		if servePID(p) > 0 {
 			state = "running"
 		}
 		fmt.Fprintf(out, "Doors: %s; the doors' service is %s\n", strings.Join(c.Doors, ", "), state)
 	}
-	if refused, _ := reader.Refused(p.Home); len(refused) > 0 {
-		fmt.Fprintln(out, "Skills refused, to remove: she now reads your data and sends herself")
-		for _, n := range refused {
-			fmt.Fprintf(out, "  %s\n", reader.SkillPath(p.Home, n))
-		}
+	if keys := home.Ignored(p.Home); len(keys) > 0 {
+		fmt.Fprintf(out, "config.json: %s no longer read, ignored\n", strings.Join(keys, ", "))
 	}
 	return 0
 }

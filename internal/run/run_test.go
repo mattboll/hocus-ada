@@ -35,7 +35,7 @@ func runner(t *testing.T, s fakeclaude.Script) (*Runner, *fakeclaude.Fake) {
 }
 
 func spec() Spec {
-	return Spec{Kind: "operator", Role: Operator, Prompt: "hello", MaxTurns: 5, Timeout: 10 * time.Second}
+	return Spec{Kind: "operator", Role: Dream, Prompt: "hello", MaxTurns: 5, Timeout: 10 * time.Second}
 }
 
 func TestArguments(t *testing.T) {
@@ -92,8 +92,7 @@ func TestArguments(t *testing.T) {
 	if err := json.Unmarshal([]byte(c.Settings), &st); err != nil {
 		t.Fatalf("settings: %v: %s", err, c.Settings)
 	}
-	if !slices.Contains(st.Permissions.Deny, "SendMessage") || len(st.Sandbox.Network.AllowedDomains) != 0 ||
-		!slices.Contains(st.Sandbox.Filesystem.DenyWrite, filepath.Join(r.Paths.Home, "memory")) {
+	if !slices.Contains(st.Permissions.Deny, "SendMessage") || len(st.Sandbox.Network.AllowedDomains) != 0 {
 		t.Errorf("settings given to claude: %s", c.Settings)
 	}
 	if !strings.Contains(c.Prompt, "Ask instead of guessing") {
@@ -148,11 +147,6 @@ func TestEveryRunHasLimits(t *testing.T) {
 		"no kind":    func(s *Spec) { s.Kind = "" },
 		"no role":    func(s *Spec) { s.Role = "" },
 		"no id":      func(s *Spec) { s.Session = Session{Mode: Resume} },
-		// A run that writes a brief from the person's words has nothing to act or read with (#13).
-		"a composer with a tool":    func(s *Spec) { s.Role, s.Tools = Composer, []string{"Read"} },
-		"a composer with a rule":    func(s *Spec) { s.Role, s.Tools, s.Allow = Composer, nil, []string{"mcp__mail__search"} },
-		"a composer with a server":  func(s *Spec) { s.Role, s.Tools, s.MCPConfig = Composer, nil, "/tmp/mcp.json" },
-		"a composer with a network": func(s *Spec) { s.Role, s.Tools, s.AllowedDomains = Composer, nil, []string{"shop.example"} },
 	} {
 		s := spec()
 		change(&s)
@@ -199,66 +193,31 @@ func gone(pid int) bool {
 }
 
 func TestWhoLoadsTheConnectors(t *testing.T) {
-	r, f := runner(t, fakeclaude.Script{Result: "DEPOSITED"})
-	s := spec()
-	s.Connectors = true
-	if _, err := r.Start(context.Background(), s); err == nil {
-		t.Error("an operator loaded the account's connectors without the engine's hook")
-	}
-	// The operator, with the hook that decides on each of her calls, beside her own servers.
-	op := s
-	op.Hook, op.MCPConfig = "/bin/true", "/x/mcp.json"
+	r, f := runner(t, fakeclaude.Script{Result: "OK"})
+	// Her turn, in auto mode, beside her own servers.
+	op := spec()
+	op.Role, op.Kind, op.Auto, op.Connectors, op.MCPConfig = Operator, "conversation", true, true, "/x/mcp.json"
 	if _, err := r.Start(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	if c := f.Calls(t); len(c) != 1 || slices.Contains(c[0].Args, "--strict-mcp-config") || !slices.Contains(c[0].Args, "--mcp-config") {
 		t.Errorf("%+v", c)
 	}
+	// Claude Code waits for the connectors before the first turn.
+	if c := f.Calls(t); c[0].Getenv("MCP_CONNECTION_NONBLOCKING") != "0" {
+		t.Error("the connectors may load after the first turn")
+	}
 	for _, role := range []Role{Reader, WebReader, Dream, Agent} {
 		other := op
-		other.Role = role
+		other.Role, other.Auto = role, role == Agent
 		if _, err := r.Start(context.Background(), other); err == nil {
 			t.Errorf("%s loaded the account's connectors", role)
 		}
 	}
-	s.Role, s.Kind = Depositor, "deposit"
-	s.MCPConfig = "/x/mcp.json"
-	if _, err := r.Start(context.Background(), s); err == nil {
-		t.Error("a depositor loaded the connectors and a configuration")
-	}
-	s.MCPConfig = ""
-	s.Allow = []string{"mcp__claude_ai_Drive__create_file"}
-	if _, err := r.Start(context.Background(), s); err != nil {
-		t.Fatal(err)
-	}
-	c := f.Calls(t)
-	if len(c) != 2 || slices.Contains(c[1].Args, "--strict-mcp-config") {
-		t.Errorf("%+v", c)
-	}
-	if tools, _ := c[1].Flag("--tools"); tools != "" {
-		t.Errorf("--tools %q", tools)
-	}
-}
-
-func TestAnExiterLoadsTheConnectorsWithItsHook(t *testing.T) {
-	r, f := runner(t, fakeclaude.Script{Result: "DONE"})
-	s := spec()
-	s.Role, s.Kind, s.Connectors = Exiter, "exit", true
-	s.Allow = []string{"mcp__claude_ai_Sheets__append_values"}
-	if _, err := r.Start(context.Background(), s); err == nil {
-		t.Error("an exiter ran without its hook")
-	}
-	s.Hook = "/engine hook-exit /home p-1"
-	if _, err := r.Start(context.Background(), s); err != nil {
-		t.Fatal(err)
-	}
-	c := f.Calls(t)
-	if len(c) != 1 || slices.Contains(c[0].Args, "--strict-mcp-config") {
-		t.Errorf("%+v", c)
-	}
-	// Claude Code waits for the connectors before the first turn.
-	if c[0].Getenv("MCP_CONNECTION_NONBLOCKING") != "0" {
-		t.Errorf("the run does not wait for the connectors: %q", c[0].Getenv("MCP_CONNECTION_NONBLOCKING"))
+	// Her turn is never outside auto mode.
+	op.Auto = false
+	if _, err := r.Start(context.Background(), op); err == nil {
+		t.Error("her turn ran outside auto mode")
 	}
 }
 

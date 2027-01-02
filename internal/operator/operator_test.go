@@ -10,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mattboll/hocus-ada/internal/agent"
-	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/fakeclaude"
 	"github.com/mattboll/hocus-ada/internal/home"
@@ -87,37 +85,6 @@ func TestTheServer(t *testing.T) {
 	}
 }
 
-func TestMCPConfig(t *testing.T) {
-	p, err := home.For(filepath.Join(t.TempDir(), "assistant"), "0123456789abcdef")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, approvals := range []bool{false, true} {
-		path, err := MCPConfig(p, "bike", approvals, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var cfg struct {
-			MCPServers map[string]struct {
-				Command string   `json:"command"`
-				Args    []string `json:"args"`
-			} `json:"mcpServers"`
-		}
-		b, _ := os.ReadFile(path)
-		json.Unmarshal(b, &cfg)
-		op := cfg.MCPServers[ServerName]
-		if op.Command != p.Engine || strings.Join(op.Args, " ") != "mcp-operator "+p.Home+" bike" {
-			t.Errorf("the engine's server: %+v", op)
-		}
-		if _, ok := cfg.MCPServers["assistant-ask"]; ok != approvals || len(cfg.MCPServers) != map[bool]int{false: 1, true: 2}[approvals] {
-			t.Errorf("servers with approvals %v: %s", approvals, b)
-		}
-	}
-	if _, err := MCPConfig(p, "../x", false, nil); err == nil {
-		t.Error("a bad thread name was accepted")
-	}
-}
-
 func TestStartAgent(t *testing.T) {
 	fakeclaude.Isolate(t)
 	r, err := install.Install(filepath.Join(t.TempDir(), "assistant"))
@@ -139,10 +106,6 @@ func TestStartAgent(t *testing.T) {
 	s := &Server{Agents: ag, Thread: thread.Thread{Name: "bike", Title: "Bike"}}
 	cl := serve(t, s)
 	cl.call("initialize", map[string]any{"protocolVersion": "2025-06-18"})
-	// No message of the person started this turn, and no instruction of hers: nothing to start on.
-	if text, isErr := cl.tool("start_agent", map[string]any{"project": "app"}); !isErr || !strings.Contains(text, "No message") {
-		t.Errorf("without the person's message: %q %v", text, isErr)
-	}
 	// Her own instruction starts it at once (docs/architecture.md § 5.4).
 	hers := StartAgent{Project: "app", Instruction: "Fix the parser: it drops the last line of a file without a final newline."}
 	text, isErr := cl.tool("start_agent", hers)
@@ -156,15 +119,9 @@ func TestStartAgent(t *testing.T) {
 	if text, isErr := cl.tool("start_agent", map[string]any{"project": "nope", "instruction": "x"}); !isErr || len(started) != 1 {
 		t.Errorf("an unknown project: %q", text)
 	}
-	// Without an instruction, the person's message of this turn, as they wrote it.
-	ask := "In the app, fix the parser: it drops the last line."
-	desk.SetAsk(r.Paths, "bike", desk.Ask{When: time.Now(), Text: ask})
-	text, isErr = cl.tool("start_agent", map[string]any{"project": "app"})
-	if err := json.Unmarshal([]byte(text), &got); err != nil || isErr || got["state"] != "running" || len(started) != 2 || got["agent"] != started[1] {
-		t.Fatalf("%q %v %v", text, isErr, started)
-	}
-	if rec, _ := ag.Get(started[1]); rec.Instruction != ask {
-		t.Errorf("the instruction: %q", rec.Instruction)
+	// Without an instruction, nothing starts: an agent knows only its instruction.
+	if text, isErr := cl.tool("start_agent", map[string]any{"project": "app"}); !isErr || len(started) != 1 {
+		t.Errorf("no instruction: %q", text)
 	}
 	if len(fake.Calls(t)) != 0 {
 		t.Errorf("a run wrote an instruction")
@@ -213,22 +170,5 @@ func TestAutoMCPConfig(t *testing.T) {
 	b, _ = os.ReadFile(path)
 	if err != nil || !strings.Contains(string(b), "mcp-operator") || strings.Contains(string(b), "desk") {
 		t.Errorf("without servers: %v %s", err, b)
-	}
-}
-
-func TestThePermitIsTheCalls(t *testing.T) {
-	a := PermitOf(ReadTool, json.RawMessage(`{"brief": "socks",  "skill":"prices", "more": 1}`))
-	if a == "" || a != (Read{Skill: "prices", Brief: "socks"}).Permit() {
-		t.Error("the hook and the server do not name a call of read alike")
-	}
-	if a == (Read{Skill: "prices", Brief: "socks "}).Permit() || a == (Read{Skill: "prices", Brief: "socks", Targets: []string{"https://a.example"}}).Permit() {
-		t.Error("another brief has the same permit")
-	}
-	b := PermitOf(AgentTool, json.RawMessage(`{"project":"app","instruction":"fix"}`))
-	if b == "" || b != (StartAgent{Project: "app", Instruction: "fix"}).Permit() || b == (StartAgent{Project: "app"}).Permit() {
-		t.Error("the hook and the server do not name a call of start_agent alike")
-	}
-	if PermitOf(UndoTool, json.RawMessage(`{}`)) != "" || PermitOf(ReadTool, json.RawMessage(`[`)) != "" {
-		t.Error("a permit for another tool, or for arguments that cannot be read")
 	}
 }

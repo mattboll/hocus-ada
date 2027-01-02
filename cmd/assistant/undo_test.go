@@ -1,27 +1,40 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/mattboll/hocus-ada/internal/door"
+	"github.com/mattboll/hocus-ada/internal/fakeclaude"
+	"github.com/mattboll/hocus-ada/internal/home"
+	"github.com/mattboll/hocus-ada/internal/turn"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/thread"
 	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
-// giveForWriting gives her a folder for writing, as a click on its card would.
-func giveForWriting(t *testing.T, home, folder string) {
+// answerFolder installs a folder of the test's own and opens it.
+func answerFolder(t *testing.T) (string, home.Paths, home.Config) {
 	t.Helper()
-	a := access.Access{Folders: map[string]access.Folder{folder: {Write: true}}}
-	os.MkdirAll(filepath.Join(home, "settings"), 0o700)
-	if err := os.WriteFile(filepath.Join(home, access.File), []byte(a.Text()), 0o600); err != nil {
+	fakeclaude.Isolate(t)
+	t.Setenv("LANG", "C")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "assistant")
+	if code, _, e := call("install", dir); code != 0 {
+		t.Fatal(e)
+	}
+	p, c, err := open(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
+	return dir, p, c
 }
 
 // What her file tools change outside her folder is kept before, recorded after, in your journal,
@@ -103,77 +116,55 @@ func TestHerChangesAreTakenBack(t *testing.T) {
 	}
 }
 
-// A folder given for writing that grew too big during a turn: her shell is refused, said why.
-func TestAFolderTooBigRefusesTheShell(t *testing.T) {
-	dir, p, _ := answerFolder(t)
-	given := t.TempDir()
-	big, _ := os.Create(filepath.Join(given, "big"))
-	big.Truncate(undo.MaxFolder + 1)
-	big.Close()
-	giveForWriting(t, p.Home, given)
-	defer func() { stdin = os.Stdin }()
-	sess, _, _ := thread.OpenStore(p.State).OperatorSession("general", time.Now(), t.TempDir())
-	turn := undo.NewTurn(time.Now())
-	undoStore(p).SetShell(turn, []string{given})
-	stdin = strings.NewReader(`{"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": {"command": "ls"}}`)
-	if code, _, e := call("hook-mark", dir, "operator", "general", sess.ID, turn); code != 2 || !strings.Contains(e, "too big") {
-		t.Fatalf("%d %s", code, e)
+// An older folder, with what an older engine left (classes, folders given, named commands, a card
+// waiting, memory/outside/, keys no longer read), starts and runs a turn; the person is told once
+// what is no longer read, and nothing is deleted (docs/architecture.md § 8).
+func TestAnOlderFolderStillWorks(t *testing.T) {
+	dir, p, c := answerFolder(t)
+	old := map[string]string{
+		"settings/tools.json":    `{"mail": {"family": "data", "tools": {"search": "read"}}}`,
+		"settings/access.json":   `{"folders": {"/tmp/x": {"write": true}}}`,
+		"settings/commands.json": `{"backup": {"path": "/usr/bin/true"}}`,
+		"memory/outside/shop.md": "# Shop\n- The order ships on Friday.\n",
+		"config.json":            `{"files": ["~/Documents"], "desktop": {"server": "desk", "tools": ["click"]}}`,
 	}
-	// A turn whose shell writes no folder given for writing is not slowed.
-	stdin = strings.NewReader(`{"tool_name": "Bash", "tool_use_id": "toolu_2", "tool_input": {"command": "ls"}}`)
-	if code, _, e := call("hook-mark", dir, "operator", "general", sess.ID, undo.NewTurn(time.Now())); code != 0 {
-		t.Fatalf("%d %s", code, e)
+	for rel, text := range old {
+		os.MkdirAll(filepath.Dir(filepath.Join(p.Home, rel)), 0o700)
+		os.WriteFile(filepath.Join(p.Home, rel), []byte(text), 0o600)
 	}
-}
+	os.MkdirAll(filepath.Join(p.State, "exits"), 0o700)
+	os.WriteFile(filepath.Join(p.State, "exits", "exits.json"), []byte(`{"p-1": {"state": "waiting"}, "p-2": {"state": "done"}}`), 0o600)
 
-// A folder given for writing is written by a clean and by a marked conversation, another never,
-// and undo covers it (#23).
-func TestAFolderGivenForWriting(t *testing.T) {
-	dir, p, _ := answerFolder(t)
-	given, _ := filepath.EvalSymlinks(t.TempDir())
-	other, _ := filepath.EvalSymlinks(t.TempDir())
-	giveForWriting(t, p.Home, given)
-	defer func() { stdin = os.Stdin }()
-	store := thread.OpenStore(p.State)
-	sess, _, _ := store.OperatorSession("general", time.Now(), t.TempDir())
-	turn := undo.NewTurn(time.Now())
-	n := 0
-	write := func(path string) (int, string) {
-		n++
-		b, _ := json.Marshal(map[string]any{"tool_name": "Write", "tool_use_id": "toolu_" + string(rune('a'+n)),
-			"tool_input": map[string]any{"file_path": path, "content": "x"}})
-		stdin = strings.NewReader(string(b))
-		code, _, e := call("hook-mark", dir, "operator", "general", sess.ID, turn)
-		if code == 0 {
-			os.WriteFile(path, []byte("x"), 0o644)
-			stdin = strings.NewReader(string(b))
-			call("hook-after", dir, "general", sess.ID, turn)
-		}
-		return code, e
+	p, c, err := open(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, e := write(filepath.Join(given, "clean.md")); code != 0 {
-		t.Fatalf("clean: %d %s", code, e)
+	f := fakeclaude.Install(t, fakeclaude.Script{Result: "Noted."})
+	turns, err := newTurns(p, c)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, _ := write(filepath.Join(other, "x.md")); code != 2 {
-		t.Fatal("another folder written")
+	var posted []door.Command
+	turns.Post = func(cmd door.Command) { posted = append(posted, cmd) }
+	if err := turns.Handle(context.Background(), []turn.Msg{{Thread: door.General, Text: "Hello.", When: time.Now()}}, true); err != nil {
+		t.Fatal(err)
 	}
-	store.Touch("general", sess.ID, time.Now())
-	if code, e := write(filepath.Join(given, "marked.md")); code != 0 {
-		t.Fatalf("marked: %d %s", code, e)
+	if len(f.Calls(t)) != 1 || len(posted) != 1 || posted[0].Text != "Noted." {
+		t.Fatalf("the turn: %d runs, %+v", len(f.Calls(t)), posted)
 	}
-	if code, _ := write(filepath.Join(p.Home, "memory", "notes.md")); code != 2 {
-		t.Fatal("a marked conversation wrote her memory")
+
+	var told []door.Command
+	tell := func(cmd door.Command) { told = append(told, cmd) }
+	logger := log.New(io.Discard, "", 0)
+	tellLeftOver(p, c, tell, logger)
+	tellLeftOver(p, c, tell, logger)
+	if len(told) != 1 || !strings.Contains(told[0].Text, "settings/tools.json, settings/access.json, settings/commands.json") ||
+		!strings.Contains(told[0].Text, "1 card(s)") {
+		t.Errorf("told: %+v", told)
 	}
-	if code, _ := write(filepath.Join(given, ".env")); code != 2 {
-		t.Fatal("a file that looks like a secret written")
-	}
-	code, out, _ := call("undo", turn, dir)
-	if code != 0 || !strings.Contains(out, filepath.Join(given, "clean.md")) || !strings.Contains(out, filepath.Join(given, "marked.md")) {
-		t.Fatalf("undo: %d %s", code, out)
-	}
-	for _, name := range []string{"clean.md", "marked.md"} {
-		if _, err := os.Stat(filepath.Join(given, name)); !os.IsNotExist(err) {
-			t.Errorf("%s is still there", name)
+	for rel := range old {
+		if _, err := os.Stat(filepath.Join(p.Home, rel)); err != nil {
+			t.Errorf("%s was deleted", rel)
 		}
 	}
 }

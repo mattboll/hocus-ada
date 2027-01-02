@@ -162,9 +162,6 @@ func TestAnAgentsRun(t *testing.T) {
 	if rd, ok := tr.Readers[p.ID]; !ok || rd.Agent != rec.ID {
 		t.Errorf("an answer under its message does not reach it: %+v", tr.Readers)
 	}
-	if _, err := w.a.Ask(rec.ID, "Bash", map[string]any{"command": "git push origin x"}); err == nil {
-		t.Error("an agent that is not running asks")
-	}
 
 	// The person answers under its message: it resumes, in the background, the same session.
 	if err := w.a.Answer(bike, rec.ID, "Yes, and add a test."); err != nil || len(w.started) != 2 {
@@ -190,26 +187,8 @@ func TestAnAgentsClosedState(t *testing.T) {
 		t.Errorf("an error: %+v", got)
 	}
 
-	// An approval left unanswered during the run: waiting for you.
-	w.fake.SetScript(t, fakeclaude.Script{Result: "I need you to allow the push.", Sleep: "600ms"})
-	rec, _ = w.a.Start(bike, "app", "Do it again.")
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		if a, err := w.a.Ask(rec.ID, "Bash", map[string]any{"command": "curl https://e.org"}); err != nil || a.Allowed || a.Thread != "bike" {
-			t.Errorf("ask: %+v %v", a, err)
-		}
-		if a, _ := w.a.Ask(rec.ID, "Bash", map[string]any{"command": "git push -u origin fix/x"}); !a.Allowed {
-			t.Error("the policy allows this push")
-		}
-		w.a.Answered(rec.ID, "no")
-		w.a.Answered(rec.ID, "")
-	}()
-	w.a.Run(context.Background(), rec.ID)
-	if got, _ := w.a.Get(rec.ID); got.State != Waiting || got.Unanswered != 1 {
-		t.Errorf("unanswered: %+v", got)
-	}
 	mine, _ := journals(t, w.a.Paths)
-	if !strings.Contains(mine, "The agent of app: waiting for you") || !strings.Contains(mine, "The agent of app: failed") {
+	if !strings.Contains(mine, "The agent of app: failed") {
 		t.Errorf("your journal:\n%s", mine)
 	}
 }

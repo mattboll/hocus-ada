@@ -9,7 +9,6 @@ import (
 
 	"github.com/mattboll/hocus-ada/internal/fakeclaude"
 	"github.com/mattboll/hocus-ada/internal/install"
-	"github.com/mattboll/hocus-ada/internal/registry"
 )
 
 func write(t *testing.T, dir, rel, text string) {
@@ -90,8 +89,7 @@ func TestTheViewHoldsHerFolderOnly(t *testing.T) {
 	}
 	write(t, h, "memory/skills/price-check.md", "description: check a price\nreads: web shop.example\nschedule: Mon 08:00\nform:\n  price: amount\n")
 	write(t, h, "memory/skills/sort.md", "description: sort files\nreads: files ~/Downloads/*.pdf\nform:\n  kind: choice [a, b]\n")
-	registry.Open(h).Record(registry.Entry{At: now.Add(-time.Hour), From: registry.Mission, Name: "price-check", Values: map[string]any{"price": "12.50 EUR"}})
-	write(t, h, "settings/resources.json", `{"team-box": {"server": "mail", "id": "box-7", "read": "outside", "write": "click"}}`)
+	write(t, h, "settings/routines.json", `{"bills": {"text": "Look at the bills due this week.", "schedule": "Mon 09:00"}}`)
 	write(t, h, "inbox/received.txt", "A RECEIVED DOCUMENT")
 	os.MkdirAll(r.Paths.Outside, 0o700)
 	write(t, r.Paths.Outside, "2026/11/2026-11-15.md", "A READER WROTE THIS")
@@ -99,9 +97,7 @@ func TestTheViewHoldsHerFolderOnly(t *testing.T) {
 	v := View(r.Paths, now)
 	order := []string{
 		"Works mornings", "partner", "2026-11-20 · [[people/sam]]",
-		"price-check · Mon 08:00 · check a price · last: ", `{"price":"12.50 EUR"}`,
-		"Skills refused", "- sort (memory/skills/sort.md)",
-		"team-box · on mail · id box-7 · read as outside content",
+		"bills · routine · Mon 09:00 · Look at the bills due this week.", "price-check · mission · Mon 08:00 · check a price",
 		"team meeting", "call the plumber", "the show is on Friday",
 		"summary of 2026-11-11", "summary of 2026-11-13",
 	}

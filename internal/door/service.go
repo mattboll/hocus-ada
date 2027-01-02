@@ -71,16 +71,10 @@ type Service struct {
 	Proposal func(e Event) bool
 	// Notify shows a post on the desktop; used when no messaging app is set up.
 	Notify func(Command) bool
-	// AgentAsk tells, for an agent's approval request, where to ask the person and whether its
-	// project's policy allows it by itself. Without it, an agent's request is refused.
-	AgentAsk func(agent, tool string, input map[string]any) (AgentAsk, error)
-	// AgentAnswered is told the person's answer to an agent's request: "yes", "no", or "" for none.
-	AgentAnswered func(agent, choice string)
 
 	once   sync.Once
 	mu     sync.Mutex
 	doors  map[string]*proc
-	asks   map[string]*waitingAsk
 	known  map[string]ThreadInfo
 	recent map[string]used // thread → the door the person last wrote or clicked in it
 	queue  chan Incoming
@@ -146,7 +140,6 @@ func (s *Service) Run(ctx context.Context) error {
 func (s *Service) init() {
 	s.once.Do(func() {
 		s.doors = map[string]*proc{}
-		s.asks = map[string]*waitingAsk{}
 		s.queue = make(chan Incoming, 256)
 		s.events = make(chan Incoming, 256)
 	})
@@ -432,16 +425,6 @@ func (s *Service) handle(ctx context.Context, in Incoming) {
 			s.copy(Command{Type: Chosen, Thread: e.Thread, Ask: e.Ask, Choice: e.Choice}, in.Door)
 		}
 		if s.Proposal != nil && s.Proposal(e) {
-			return
-		}
-		s.mu.Lock()
-		w, ok := s.asks[e.Ask]
-		s.mu.Unlock()
-		if ok {
-			select {
-			case w.ch <- e.Choice:
-			default:
-			}
 			return
 		}
 		// A card the engine no longer waits on (decided, past its time, or from before an update):

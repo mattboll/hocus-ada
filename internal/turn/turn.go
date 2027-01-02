@@ -16,18 +16,12 @@ import (
 	"time"
 
 	"github.com/mattboll/hocus-ada/internal/agent"
-	"github.com/mattboll/hocus-ada/internal/deposit"
 	"github.com/mattboll/hocus-ada/internal/designate"
-	"github.com/mattboll/hocus-ada/internal/desk"
 	"github.com/mattboll/hocus-ada/internal/door"
-	"github.com/mattboll/hocus-ada/internal/exit"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/operator"
-	"github.com/mattboll/hocus-ada/internal/reader"
-	"github.com/mattboll/hocus-ada/internal/registry"
-	"github.com/mattboll/hocus-ada/internal/rights"
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
@@ -55,30 +49,19 @@ type Msg struct {
 
 // Turns answers the person in one folder.
 type Turns struct {
-	Paths   home.Paths
-	Config  home.Config
-	Runner  *run.Runner
-	Store   *thread.Store
-	Yours   journal.Yours
-	Outside journal.Outside
-	Readers *reader.Readers
-	Rights  *rights.Rights
-	// Deposits are the files of readers' forms put in a resource, some on the person's click.
-	Deposits *deposit.Deposits
+	Paths  home.Paths
+	Config home.Config
+	Runner *run.Runner
+	Store  *thread.Store
+	Yours  journal.Yours
 	// Keeps says whether a door keeps the whole conversation, copies of the other doors
 	// included; a door that does not is caught up when the person comes back to it (#1). Nil: no
 	// door does.
-	Keeps func(door string) bool
-	// Exits are her calls that would carry something out, made on the person's click (§ 3.5).
-	Exits  *exit.Exits
+	Keeps  func(door string) bool
 	Agents *agent.Agents // an answer under an agent's last message resumes it
 	// Post gives a message to the person, through their door.
 	Post func(door.Command)
-	// Approvals, when set, gives her run the engine's approval tool, which never asks the person:
-	// what her settings neither allow nor deny is refused with a line she can pass on, and logged
-	// (#110). Only agents ask the person.
-	Approvals bool
-	Now       func() time.Time
+	Now  func() time.Time
 
 	mu    sync.Mutex
 	quiet bool // this turn may end in Nothing, and then posts nothing
@@ -94,59 +77,15 @@ const Nothing = "NOTHING"
 func New(p home.Paths, c home.Config, post func(door.Command)) *Turns {
 	t := &Turns{
 		Paths: p, Config: c,
-		Runner:  &run.Runner{Paths: p, Config: c},
-		Store:   thread.OpenStore(p.State),
-		Yours:   journal.OpenYours(p),
-		Outside: journal.OpenOutside(p),
+		Runner: &run.Runner{Paths: p, Config: c},
+		Store:  thread.OpenStore(p.State),
+		Yours:  journal.OpenYours(p),
 	}
 	t.Post = post
 	relay := func(c door.Command) { t.Post(c) }
-	t.Rights = &rights.Rights{Paths: p, Config: c, Post: relay, Yours: t.Yours, Now: t.now}
-	t.Deposits = &deposit.Deposits{Paths: p, Config: c, Post: relay, Yours: t.Yours,
-		Registry: registry.Open(p.Home), Runner: t.Runner, Now: t.now}
-	t.Exits = &exit.Exits{Paths: p, Config: c, Post: relay, Yours: t.Yours, Outside: t.Outside, Runner: t.Runner, Now: t.now}
-	t.Readers = &reader.Readers{Paths: p, Config: c, Runner: t.Runner, Outside: t.Outside,
-		Yours: t.Yours, Registry: registry.Open(p.Home),
-		Post: relay, ProposeItem: t.Rights.ProposeItem, Deposits: t.Deposits, Now: t.now}
 	t.Agents = agent.New(p, c, relay)
 	t.Agents.Runner, t.Agents.Store, t.Agents.Now = t.Runner, t.Store, t.now
-	t.Exits.Web = t.webRun
-	t.Exits.Agent = t.agentRun
 	return t
-}
-
-// agentRun starts the agent of a card the person clicked, on the instruction it showed (§ 3.6):
-// she learns its id.
-func (t *Turns) agentRun(_ context.Context, th thread.Thread, args json.RawMessage) (exit.State, string, error) {
-	var q operator.StartAgent
-	if err := json.Unmarshal(args, &q); err != nil {
-		return exit.Failed, "", err
-	}
-	rec, err := t.Agents.Start(th, q.Project, q.Instruction)
-	if err != nil {
-		return exit.Failed, err.Error(), nil
-	}
-	b, _ := json.Marshal(map[string]string{"agent": rec.ID, "state": string(rec.State)})
-	return exit.Done, string(b), nil
-}
-
-// webRun starts the web run of a card the person clicked, on the brief it showed (§ 3.3): she
-// learns its state, the values the engine validated and its text, as from read; the session told
-// marks itself (#5).
-func (t *Turns) webRun(ctx context.Context, th thread.Thread, args json.RawMessage) (exit.State, string, error) {
-	var q operator.Read
-	if err := json.Unmarshal(args, &q); err != nil {
-		return exit.Failed, "", err
-	}
-	out, err := t.Readers.Read(ctx, th, reader.Request{Skill: q.Skill, Targets: q.Targets, Brief: q.Brief, Operator: true})
-	if err != nil && out.State == "" {
-		return exit.Failed, "", err
-	}
-	b, _ := json.Marshal(out.ForOperator())
-	if out.State == reader.Failed {
-		return exit.Failed, string(b), nil
-	}
-	return exit.Done, string(b), nil
 }
 
 func (t *Turns) now() time.Time {
@@ -249,17 +188,12 @@ func (t *Turns) Handle(ctx context.Context, batch []Msg, wait bool) error {
 }
 
 // elsewhere tells her that the person writes from a door that did not see the thread's last
-// exchange, held in another door, and shows that door the cards of it still waiting (#1). Empty
-// when the door saw it.
+// exchange, held in another door (#1). Empty when the door saw it.
 func (t *Turns) elsewhere(threads []thread.Thread, th thread.Thread, rec thread.Record, from string) string {
 	if rec.Held == "" || rec.Held == from {
 		return ""
 	}
 	since := rec.Doors[from]
-	shown := 0
-	if t.Exits != nil {
-		shown, _ = t.Exits.ShowAgain(th.Name, since)
-	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# Where they write from\n\nThey write from %s. Their last messages in this thread were written in %s, until %s; %s has not seen that exchange",
 		door.Title(from), door.Title(rec.Held), say.When(rec.Last), door.Title(from))
@@ -267,9 +201,6 @@ func (t *Turns) elsewhere(threads []thread.Thread, th thread.Thread, rec thread.
 		sb.WriteString(": they never wrote in this thread from there.")
 	} else {
 		fmt.Fprintf(&sb, ", since they last wrote from there, %s.", say.When(since))
-	}
-	if shown > 0 {
-		fmt.Fprintf(&sb, " The %d card(s) of that exchange still waiting for their click are shown again there, just above your answer.", shown)
 	}
 	sb.WriteString(" If their message is a greeting, or asks where things are, start with a short summary of that exchange: what they asked, what you did or found, what waits on them. If it is a real question, answer it, and say in one line what still waits on them, if anything.\n")
 	// The other threads held elsewhere since this door last saw any of them: named only, they are
@@ -322,16 +253,6 @@ func (t *Turns) operator(ctx context.Context, th thread.Thread, msgs []Msg, else
 		}
 		sb.WriteString(m.Text + files(t.Paths.Home, m.Files) + "\n\n")
 	}
-	// A web run or an agent of this turn gets these words, as they wrote them, as its brief
-	// (§ 3.3, § 3.6); no other turn has them.
-	var words []string
-	for _, m := range msgs {
-		words = append(words, m.Text)
-	}
-	if err := desk.SetAsk(t.Paths, th.Name, desk.Ask{When: msgs[len(msgs)-1].When, Text: strings.Join(words, "\n\n")}); err != nil {
-		return err
-	}
-	defer desk.ClearAsk(t.Paths, th.Name)
 	return t.operatorTurn(ctx, th, sb.String())
 }
 
@@ -402,49 +323,6 @@ func (t *Turns) Own(ctx context.Context, threadName, why, text string) (float64,
 	return t.cost, errors.Join(errs...)
 }
 
-// Clicked continues the operator's conversation right after the person decided the post id
-// (#76): one of her own proposals, or one of her calls stopped on a card. Their click, through a
-// verified door, is their act (I3): she learns the outcome at once and does what comes next. A
-// reader's proposal, one not decided yet, or one she already learnt starts nothing (I2). It waits
-// for the folder's exchange lock, as a message does.
-func (t *Turns) Clicked(ctx context.Context, id string) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	threadName, line := "", ""
-	if p, l, ok, err := t.Rights.Tell(id); err != nil {
-		return err
-	} else if ok {
-		threadName, line = p.Thread, l
-	} else if rec, l, ok, err := t.Exits.Tell(id); err != nil {
-		return err
-	} else if ok {
-		threadName, line = rec.Thread, l
-	} else {
-		return nil
-	}
-	unlock, err := Lock(t.Paths, true)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	threads, err := thread.List(t.Paths.Home, say.Say(t.lang(), "general"))
-	if err != nil {
-		return err
-	}
-	th := thread.Find(threads, threadName)
-	t.quiet = true
-	defer func() { t.quiet = false }()
-	errs := []error{t.operatorTurn(ctx, th, "# The person just clicked\n\n"+
-		"Not a message: the person decided, with a click, something you put to them. The engine says how:\n\n"+
-		line+"\n\nDo what comes next, as if they had told you: the proposal or the use you were waiting "+
-		"for, or tell them in a line what it changes. Do not ask again what they just decided. When "+
-		"there is nothing to add, answer exactly "+Nothing+", and nothing is posted.\n")}
-	msg := "after a click in " + th.Name
-	errs = append(errs, AfterWrite(t.Paths, t.now(), msg))
-	t.alert()
-	return errors.Join(errs...)
-}
-
 // operatorTurn runs the operator's session of the thread on body, what she is given this turn.
 func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string) error {
 	now := t.now()
@@ -454,7 +332,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# This conversation\n\nIt is now %s. You are talking with the person in the thread \"%s\" (%s). Write to them in their language: %s.\n\n", say.When(now), th.Title, th.Name, t.lang())
-	if style := reader.Style(t.Paths.Home); style != "" {
+	if style := memory.Style(t.Paths.Home); style != "" {
 		fmt.Fprintf(&sb, "# How they like to be written to\n\n%s\n\n", style)
 	}
 	if !resumed {

@@ -369,3 +369,19 @@ func checkFile(f Field, s string) (any, string) {
 	}
 	return p, ""
 }
+
+// Split cuts a run's output into its message and its form: the last ```form block. The rest of the
+// text, before and after it, is the message.
+func Split(text string) (msg, raw string, ok bool) {
+	i := strings.LastIndex(text, "```form")
+	if i < 0 {
+		return strings.TrimSpace(text), "", false
+	}
+	body := text[i+len("```form"):]
+	after := ""
+	if j := strings.Index(body, "```"); j >= 0 {
+		body, after = body[:j], body[j+3:]
+	}
+	msg = strings.TrimSpace(strings.TrimSpace(text[:i]) + "\n\n" + strings.TrimSpace(after))
+	return msg, strings.TrimSpace(body), true
+}

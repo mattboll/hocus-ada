@@ -13,7 +13,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/mcp"
-	"github.com/mattboll/hocus-ada/internal/tools"
 )
 
 func TestADesignationStartsTheOperatorWithIdsOnly(t *testing.T) {
@@ -29,8 +28,6 @@ func TestADesignationStartsTheOperatorWithIdsOnly(t *testing.T) {
 	  {"id": "has space", "subject": "OTHER"}]}`
 	mail := fakemcp.New(t, "mail", fakemcp.Spec{Tools: []mcp.Tool{fakemcp.ReadOnly("search")}, Results: map[string]string{"search": answer}})
 	fakemcp.WriteConfig(t, dir, mail)
-	os.WriteFile(filepath.Join(dir, tools.File), []byte(tools.Classification{
-		"mail": {Family: tools.Data, Tools: map[string]tools.Class{"search": tools.Read}}}.Text()), 0o600)
 	os.WriteFile(filepath.Join(dir, designate.File), []byte(designate.Designations{"labelled": {Server: "mail", Tool: "search",
 		Items: "conversations[]", ID: "id", Attachments: "attachments[].attachment", Every: 5}}.Text()), 0o600)
 

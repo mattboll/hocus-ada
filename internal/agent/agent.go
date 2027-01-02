@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -344,34 +345,9 @@ func (a *Agents) Answer(th thread.Thread, id, text string) error {
 	return nil
 }
 
-// Ask tells the doors' service, for an approval the agent id requests, the thread where to ask
-// the person and whether its project's policy allows it by itself. Only a running agent asks.
-func (a *Agents) Ask(id, tool string, input map[string]any) (door.AgentAsk, error) {
-	rec, err := a.Get(id)
-	if err != nil {
-		return door.AgentAsk{}, errors.New("no such agent")
-	}
-	if rec.State != Running {
-		return door.AgentAsk{}, errors.New("the agent is not running")
-	}
-	pr, err := a.project(rec.Project)
-	if err != nil {
-		return door.AgentAsk{}, err
-	}
-	return door.AgentAsk{Thread: rec.Thread, Allowed: pr.Allows(tool, input, Remote)}, nil
-}
-
-// Answered counts an approval the person left without an answer: its run ends waiting for them.
-func (a *Agents) Answered(id, choice string) {
-	if choice != "" {
-		return
-	}
-	a.update(id, func(r *Record) error { r.Unanswered++; return nil })
-}
-
 // Get returns the agent id.
 func (a *Agents) Get(id string) (Record, error) {
-	if !door.ValidAgent(id) {
+	if !ValidID(id) {
 		return Record{}, fmt.Errorf("%q is not an agent's id", id)
 	}
 	unlock, err := a.lock()
@@ -381,6 +357,11 @@ func (a *Agents) Get(id string) (Record, error) {
 	defer unlock()
 	return a.load(id)
 }
+
+// ValidID says whether id can name an agent.
+func ValidID(id string) bool { return idRE.MatchString(id) }
+
+var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func (a *Agents) dir() string { return filepath.Join(a.Paths.State, Dir) }
 

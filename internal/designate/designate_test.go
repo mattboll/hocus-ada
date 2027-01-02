@@ -12,7 +12,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/fakemcp"
 	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/registry"
-	"github.com/mattboll/hocus-ada/internal/tools"
 )
 
 func TestMain(m *testing.M) {
@@ -74,20 +73,6 @@ func TestADesignationIsChecked(t *testing.T) {
 			t.Errorf("%s: accepted", why)
 		}
 	}
-	c := tools.Classification{
-		"mail": {Family: tools.Data, Tools: map[string]tools.Class{"search": tools.Read, "send": tools.Exit}},
-		"news": {Family: tools.Web, Tools: map[string]tools.Class{"search": tools.Read}},
-	}
-	if err := labelled.CheckTools(c); err != nil {
-		t.Error(err)
-	}
-	for _, d := range []Designation{
-		{Server: "mail", Tool: "send"}, {Server: "mail", Tool: "new"}, {Server: "news", Tool: "search"}, {Server: "other", Tool: "search"},
-	} {
-		if d.CheckTools(c) == nil {
-			t.Errorf("%+v: accepted", d)
-		}
-	}
 }
 
 type handed struct {
@@ -99,12 +84,7 @@ func folder(t *testing.T, ds Designations, fakes ...*fakemcp.Fake) string {
 	t.Helper()
 	home := t.TempDir()
 	fakemcp.WriteConfig(t, home, fakes...)
-	c := tools.Classification{}
-	for _, f := range fakes {
-		c[f.Server.Name] = tools.Server{Family: tools.Data, Tools: map[string]tools.Class{"search": tools.Read}}
-	}
 	os.MkdirAll(filepath.Join(home, "settings"), 0o700)
-	os.WriteFile(filepath.Join(home, tools.File), []byte(c.Text()), 0o600)
 	os.WriteFile(filepath.Join(home, File), []byte(ds.Text()), 0o600)
 	return home
 }
@@ -159,14 +139,7 @@ func TestRunHandsEachItemOnce(t *testing.T) {
 	if n, _, _ := r.Run(context.Background(), "to-file"); n != 1 {
 		t.Errorf("an item not handed was not handed later: %d", n)
 	}
-	// Refused: a tool no longer classified read, a path that does not fit.
-	os.WriteFile(filepath.Join(home, tools.File), []byte(tools.Classification{
-		"mail":  {Family: tools.Data, Tools: map[string]tools.Class{"search": tools.Exit}},
-		"files": {Family: tools.Data, Tools: map[string]tools.Class{"search": tools.Read}},
-	}.Text()), 0o600)
-	if _, _, err := r.Run(context.Background(), "labelled"); err == nil || !strings.Contains(err.Error(), "not classified read") {
-		t.Errorf("a tool classified write: %v", err)
-	}
+	// Refused: a path that does not fit.
 	files.Set(t, fakemcp.Spec{Tools: []mcp.Tool{fakemcp.ReadOnly("search")}, Results: map[string]string{"search": `{"documents": []}`}})
 	if _, _, err := r.Run(context.Background(), "to-file"); err != ErrNotFound {
 		t.Errorf("a path that finds nothing: %v", err)

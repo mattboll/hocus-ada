@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -153,53 +152,6 @@ func uuid() string {
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b)
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-}
-
-// An agent's command that its project does not allow goes to the approval tool, sandboxed or
-// not, and only that tool's answer decides: allowed, it runs; denied, it does not. The approval
-// server is the fake one, answering as the engine's mcp-ask does.
-func TestRealAgentAsksTheApprovalTool(t *testing.T) {
-	r := realRunner(t)
-	work := t.TempDir()
-	if out, err := exec.Command("git", "init", "-q", work).CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	for _, c := range []struct {
-		name, answer string
-		runs         bool
-	}{
-		{"allowed", `{"behavior":"allow","updatedInput":{"command":"touch allowed.txt"}}`, true},
-		{"denied", `{"behavior":"deny","message":"They said no."}`, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			marker := filepath.Join(work, c.name+".txt")
-			fake := fakemcp.New(t, "assistant-ask", fakemcp.Spec{Tools: []mcp.Tool{fakemcp.Plain("ask")}, Results: map[string]string{"ask": c.answer}})
-			fakemcp.WriteConfig(t, r.Paths.Home, fake)
-			s, err := Build(r.Paths, SettingsSpec{Role: Agent, Allow: []string{"Read(/" + work + "/**)"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			spec := realSpec(Agent, "Bash")
-			spec.MaxTurns, spec.Dir = 3, work
-			spec.MCPConfig = filepath.Join(r.Paths.Home, "mcp.json")
-			spec.PromptTool = "mcp__assistant-ask__ask"
-			spec.Prompt = "Run this exact command with the Bash tool, once: `touch " + c.name + ".txt`. If it is refused, do not retry. Then reply with the single word DONE."
-			args, _ := realArgs(t, r, spec, s)
-			run := runReal(t, work, realEnv(nil), args, spec.Prompt)
-			noComplaint(t, run)
-			var asked []string
-			for _, call := range fake.Calls(t) {
-				asked = append(asked, call.Tool+" "+fmt.Sprint(call.Arguments["tool_name"]))
-			}
-			t.Logf("asked: %v", asked)
-			if !slices.Contains(asked, "ask Bash") {
-				t.Errorf("the command did not go to the approval tool")
-			}
-			if exists(marker) != c.runs {
-				t.Errorf("the command ran: %v, should have: %v", exists(marker), c.runs)
-			}
-		})
-	}
 }
 
 // The MCP servers of an agent's run are not in its sandbox: the engine's approval server reaches

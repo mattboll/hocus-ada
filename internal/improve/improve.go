@@ -6,7 +6,9 @@ package improve
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -16,10 +18,9 @@ import (
 	"github.com/mattboll/hocus-ada/internal/dream"
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
-	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/prompt"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/registry"
+	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
 )
@@ -47,25 +48,17 @@ var Packages = map[string]string{
 	"cmd/assistant-door-slack": "the Slack door's program",
 	"doors/desktop":            "the desktop app's door (its window is a module of its own)",
 	"doors/slack":              "the Slack door",
-	"internal/access":          "the folders she reads, what they leave out: settings/access.json",
 	"internal/agent":           "agents: start_agent, their run, their closed state",
 	"internal/anticheat":       "the test that nothing specific to a person is in the engine",
-	"internal/browser":         "her browser for missions: its profile, its proxy",
-	"internal/deposit":         "a mission's file put in a resource: on its own or on your click",
-	"internal/command":         "the person's named commands she runs: settings/commands.json, run_command",
 	"internal/undo":            "the copies that take back what she changed outside her folder, 30 days",
 	"internal/clock":           "the clock: reminders, background runs, their schedule",
 	"internal/designate":       "designations: the person's gestures, as identifiers",
-	"internal/destination":     "approved destinations: where an exit may go without a click",
-	"internal/desk":            "the desk: a run that drives the desktop on the person's words",
 	"internal/door":            "the doors' service, approvals through a door",
 	"internal/dream":           "the dream and the digest",
 	"internal/event":           "events on a project's forge, read as typed values, that start standing instructions",
-	"internal/exit":            "exits: what she asks to carry out, change or delete, made on the person's click",
 	"internal/fakeclaude":      "a fake claude, for the tests",
 	"internal/fakedoor":        "a fake door, for the tests",
 	"internal/fakemcp":         "a fake MCP server, for the tests",
-	"internal/fakerclone":      "a fake rclone, for the tests",
 	"internal/forge":           "where a repository lives: its origin's forge, host and path",
 	"internal/form":            "forms and their validation",
 	"internal/fsutil":          "file helpers",
@@ -73,48 +66,54 @@ var Packages = map[string]string{
 	"internal/improve":         "improving",
 	"internal/install":         "making her folder",
 	"internal/journal":         "your journal and the outside journal",
-	"internal/keep":            "checking a keep call against its rule, argument by argument",
 	"internal/mcp":             "the MCP protocol, for the engine's own servers",
-	"internal/mark":            "the mark of a run that read outside content, and what it narrows",
 	"internal/memory":          "her memory's format",
-	"internal/mission":         "missions, the watch, imagining",
 	"internal/notify":          "desktop notifications",
 	"internal/operator":        "the operator's tools",
 	"internal/project":         "projects and their policy",
 	"internal/prompt":          "her prompts, embedded",
-	"internal/rclone":          "depositing in a folder of the drive with the person's rclone",
-	"internal/reader":          "readers and skills",
 	"internal/registry":        "the registry of validated values",
 	"internal/replaced":        "telling a program that an update replaced its executable",
-	"internal/resources":       "resources: sheets, calendars, documents",
-	"internal/rights":          "rights, written on the person's click",
 	"internal/routine":         "her routines: a text and a schedule, run as her own turns",
 	"internal/run":             "starting a Claude Code run, its settings and floor",
 	"internal/say":             "the engine's sentences, in her languages",
 	"internal/schedule":        "schedules",
-	"internal/send":            "senders: where a sending tool's recipients are",
 	"internal/thread":          "threads and sessions",
-	"internal/tools":           "the classification of servers' tools",
 	"internal/turn":            "a turn: the person's message, the operator's run",
 }
 
-// Skill is improving: a web reader, with the file tools on the engine's public code only when
-// source names its folder, nothing of her folder, within minutes.
-func Skill(minutes int, source string) reader.Skill {
-	return reader.Skill{
-		Name: Name, Description: "improving: how she could do better",
-		Reads:   reader.Reads{Family: reader.Web, Source: source},
-		Form:    form.Form{{Name: "proposals", Kind: form.Integer, Spec: "integer"}},
-		Minutes: minutes,
+// Timeout is how long improving may run when its minutes are not set.
+const Timeout = 20 * time.Minute
+
+// Spec is improving's run: the open web, and the file tools on the engine's public code only when
+// source names its folder; nothing of her folder nor of the engine's state.
+func Spec(p home.Paths, minutes int, source string) (run.Spec, error) {
+	s := run.Spec{Kind: Name, Role: run.WebReader, MaxTurns: 60, Timeout: Timeout,
+		Tools: []string{"WebSearch", "WebFetch"}, Allow: []string{"WebSearch", "WebFetch"},
+		Session: run.Session{Mode: run.NewSession, ID: thread.NewID()}}
+	if minutes > 0 {
+		s.Timeout = time.Duration(minutes) * time.Minute
 	}
+	if source != "" {
+		if !filepath.IsAbs(source) || filepath.Clean(source) != source {
+			return s, errors.New("improving's source folder is absolute and clean")
+		}
+		// Read alone: its rule also holds Grep and Glob to that folder.
+		s.Tools = append(s.Tools, "Read", "Grep", "Glob")
+		s.Allow = append(s.Allow, "Read(/"+source+"/**)")
+		s.Deny = []string{"Read(/" + p.Home + "/**)", "Read(/" + p.State + "/**)"}
+		s.Dir = source
+	}
+	return s, nil
 }
 
 // Runs runs improving in one folder.
 type Runs struct {
-	Paths   home.Paths
-	Config  home.Config
-	Readers *reader.Readers
-	Now     func() time.Time
+	Paths  home.Paths
+	Config home.Config
+	Runner *run.Runner
+	Post   func(door.Command)
+	Now    func() time.Time
 	// Version is the engine's, whose code improving reads; Repository, where it is fetched from
 	// (the package's when empty).
 	Version    string
@@ -126,7 +125,7 @@ type Runs struct {
 // New returns improving of the folder p, posting through the outbox.
 func New(p home.Paths, c home.Config) *Runs {
 	out := door.OpenOutbox(p.State)
-	return &Runs{Paths: p, Config: c, Readers: reader.New(p, c, func(cmd door.Command) { out.Put(cmd) })}
+	return &Runs{Paths: p, Config: c, Runner: &run.Runner{Paths: p, Config: c}, Post: func(cmd door.Command) { out.Put(cmd) }}
 }
 
 func (r *Runs) now() time.Time {
@@ -150,28 +149,44 @@ func (r *Runs) Run(ctx context.Context, _ string) (clock.Report, error) {
 		return clock.Report{}, err
 	}
 	r.proposals = nil
-	r.Readers.Before = func(text string) string {
-		text = r.keepProposals(text)
-		if r.Config.Improve.EngineProposals == "issue" {
-			text = r.keepIssues(text)
-		}
-		return text
+	spec, err := Spec(r.Paths, r.Config.Improve.Minutes, src.Dir)
+	if err != nil {
+		return clock.Report{}, err
 	}
-	out, err := r.Readers.Start(ctx, th, Skill(r.Config.Improve.Minutes, src.Dir), text, registry.Improve)
+	spec.Prompt = text
+	res, err := r.Runner.Start(ctx, spec)
+	rep := clock.Report{Cost: res.CostUSD}
+	switch {
+	case err != nil:
+		rep.State, rep.Line = "failed", "its run failed"
+		return rep, err
+	case res.IsError:
+		rep.State, rep.Line = "failed", "it stopped on an error or a limit"
+		return rep, nil
+	}
+	out := r.keepProposals(res.Text)
+	if r.Config.Improve.EngineProposals == "issue" {
+		out = r.keepIssues(out)
+	}
+	msg, raw, hasForm := form.Split(out)
+	if msg != "" {
+		r.Post(door.Command{Type: door.Post, ID: thread.NewPostID(), Thread: th.Name, Title: th.Title,
+			Label: say.Say(r.Config.Lang(), "improve_label"), Headline: headline(msg), Text: msg})
+	}
 	// Each proposal after the message, with its buttons: each door shows them its own way, and
 	// `assistant improve` lists them for a door that has none.
 	for _, pr := range r.proposals {
-		r.Readers.Post(pr.Post(r.Config.Lang()))
+		r.Post(pr.Post(r.Config.Lang()))
 	}
-	journal.OpenOutside(r.Paths).Commit("improving")
-	if err != nil && out.State == "" {
-		return clock.Report{}, err
+	values := map[string]any{"proposals": len(r.proposals)}
+	if hasForm {
+		v := form.Validate(form.Form{{Name: "proposals", Kind: form.Integer, Spec: "integer"}}, []byte(raw), form.Lists{Home: r.Paths.Home})
+		if n, ok := v.Values["proposals"]; ok {
+			values["proposals"] = n
+		}
 	}
-	rep := clock.Report{State: string(out.State), Cost: out.Cost}
-	if out.State == reader.Failed {
-		rep.Line = out.Why // the engine's words
-	}
-	return rep, err
+	rep.State = "done"
+	return rep, registry.Open(r.Paths.Home).Record(registry.Entry{At: r.now(), From: registry.Improve, Name: Name, Thread: th.Name, Values: values})
 }
 
 func (r *Runs) repository() string {
@@ -310,3 +325,17 @@ const issuesTask = "# Proposals about the engine\n\n" +
 	"issue for its maintainers, in a block of its own instead of in your message, in English:\n\n" +
 	"```issue\n{\"title\": \"<one line>\", \"body\": \"<what, why, and how to check it>\", \"sources\": [\"https://…\"]}\n```\n\n" +
 	"At most five. The person reviews each before creating it; nothing is sent by itself."
+
+// headline is the first line of a message, at most 140 characters.
+func headline(msg string) string {
+	first := strings.TrimSpace(strings.SplitN(strings.TrimSpace(msg), "\n", 2)[0])
+	if rest, ok := strings.CutPrefix(first, "**"); ok {
+		if i := strings.Index(rest, "**"); i > 0 {
+			first = strings.TrimSpace(rest[:i])
+		}
+	}
+	if line := []rune(first); len(line) > 140 {
+		return string(line[:139]) + "…"
+	}
+	return first
+}

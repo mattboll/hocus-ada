@@ -20,7 +20,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/journal"
 	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/prompt"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/registry"
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/thread"
@@ -139,7 +138,7 @@ func (d *Dreamer) Dream(ctx context.Context) (clock.Report, error) {
 	before := snapshot(d.Paths.Home)
 	res, runErr := d.Runner.Start(ctx, spec)
 	restored := safeguard(d.Paths.Home, before)
-	msg, raw, hasForm := reader.Split(res.Text)
+	msg, raw, hasForm := form.Split(res.Text)
 	var errs []error
 	if len(restored) > 0 {
 		errs = append(errs, flag(d.Paths.Home, start, restored))

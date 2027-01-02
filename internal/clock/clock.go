@@ -24,7 +24,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/notify"
 	"github.com/mattboll/hocus-ada/internal/project"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/routine"
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
@@ -205,7 +204,7 @@ func (j Job) schedule() (schedule.Schedule, error) {
 	return schedule.Parse(j.Expr)
 }
 
-// Jobs lists the recurring runs: config.json's schedule, then each skill with a schedule.
+// Jobs lists the recurring runs: config.json's schedule, older missions, routines, projects' events and designations.
 func (k *Clock) Jobs() []Job {
 	var out []Job
 	kinds := make([]string, 0, len(k.Config.Schedule))
@@ -218,13 +217,10 @@ func (k *Clock) Jobs() []Job {
 			out = append(out, Job{Kind: kind, Expr: expr})
 		}
 	}
-	names, _ := filepath.Glob(filepath.Join(k.Paths.Home, reader.SkillsDir, "*.md"))
-	sort.Strings(names)
-	for _, f := range names {
-		name := strings.TrimSuffix(filepath.Base(f), ".md")
-		if sk, err := reader.LoadSkill(k.Paths.Home, name); err == nil && sk.Schedule != "" {
-			out = append(out, Job{Kind: Mission, Name: name, Expr: sk.Schedule})
-		}
+	// An older engine's missions run as routines (docs/architecture.md § 8).
+	ms := routine.Missions(k.Paths.Home)
+	for _, name := range ms.Names() {
+		out = append(out, Job{Kind: Mission, Name: name, Expr: ms[name].Schedule})
 	}
 	if rs, err := routine.Load(k.Paths.Home); err == nil {
 		for _, name := range rs.Names() {

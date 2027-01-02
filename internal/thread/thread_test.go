@@ -190,11 +190,7 @@ func TestEveryRoleIsDeniedTheThreadList(t *testing.T) {
 	fakeclaude.Isolate(t)
 	p, _ := home.For(filepath.Join(t.TempDir(), "assistant"), "0123456789abcdef")
 	for _, role := range run.Roles {
-		spec := run.SettingsSpec{Role: role}
-		if role == run.Exiter {
-			spec.Hook = "true"
-		}
-		s, err := run.Build(p, spec)
+		s, err := run.Build(p, run.SettingsSpec{Role: role})
 		if err != nil {
 			t.Fatal(err)
 		}

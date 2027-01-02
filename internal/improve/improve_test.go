@@ -15,7 +15,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/install"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/registry"
 	"github.com/mattboll/hocus-ada/internal/run"
 )
@@ -45,7 +44,7 @@ func setup(t *testing.T, s fakeclaude.Script) (*Runs, *fakeclaude.Fake, *posts) 
 	c.Language, c.Improve.Minutes = "en", 7
 	ps := &posts{}
 	im := New(r.Paths, c)
-	im.Readers.Post = ps.post
+	im.Post = ps.post
 	im.Repository = filepath.Join(t.TempDir(), "no-repository") // no network in tests
 	return im, f, ps
 }
@@ -103,13 +102,6 @@ func TestImproving(t *testing.T) {
 	if len(ps.all) != 1 || !strings.Contains(ps.all[0].Label, "from outside") || ps.all[0].Thread != door.General {
 		t.Errorf("posted: %+v", ps.all)
 	}
-	since := now.AddDate(0, 0, -1)
-	var mine, outside strings.Builder
-	journal.Print(&mine, journal.OpenYours(im.Paths).Dir(), since)
-	journal.Print(&outside, journal.OpenOutside(im.Paths).Dir(), since)
-	if strings.Contains(mine.String(), "Ask before guessing") || !strings.Contains(outside.String(), "Ask before guessing") {
-		t.Errorf("your journal:\n%s\noutside:\n%s", mine.String(), outside.String())
-	}
 	last, ok, _ := reg.Last(registry.Improve, Name)
 	if !ok || last.Values["proposals"] != float64(2) {
 		t.Errorf("registry: %+v %v", last, ok)
@@ -129,7 +121,7 @@ func TestImproving(t *testing.T) {
 }
 
 func TestImprovingIsBoundedByItsMinutes(t *testing.T) {
-	spec, err := reader.Spec(Skill(7, ""))
+	spec, err := Spec(home.Paths{}, 7, "")
 	if err != nil || spec.Timeout != 7*time.Minute || spec.Role != run.WebReader || len(spec.Tools) != 2 || spec.Dir != "" {
 		t.Errorf("%+v %v", spec, err)
 	}
