@@ -564,3 +564,35 @@ func TestComingBackToADoorThatMissedTheExchange(t *testing.T) {
 		}
 	}
 }
+
+// A turn she starts herself carries the frame and the text that started it, as written; it
+// counts in the daily budget, and NOTHING posts nothing (docs/architecture.md § 3, G7).
+func TestHerOwnTurnHasTheFrame(t *testing.T) {
+	tu, f, ps := setup(t, fakeclaude.Script{Result: Nothing, CostUSD: 0.04})
+	cost, err := tu.Own(context.Background(), "bike", `your routine "week" is due`, "Tell me what is due this week.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := f.Calls(t)[0]
+	for _, want := range []string{"# You start this turn yourself", `The person is not here: your routine "week" is due.`, "Tell me what is due this week.", "do not send anything in their name"} {
+		if !strings.Contains(c.Stdin, want) {
+			t.Errorf("her own turn lacks %q:\n%s", want, c.Stdin)
+		}
+	}
+	if mode, _ := c.Flag("--permission-mode"); mode != "auto" {
+		t.Errorf("permission mode: %q", mode)
+	}
+	if len(ps.all) != 0 {
+		t.Errorf("NOTHING was posted: %+v", ps.all)
+	}
+	background, conversations, _ := run.Spent(tu.Paths, time.Now())
+	if cost != 0.04 || background != 0.04 || conversations != 0 {
+		t.Errorf("cost %v, background %v, conversations %v", cost, background, conversations)
+	}
+	// What she has to say goes to the thread, and into the journal.
+	f.SetScript(t, fakeclaude.Script{Result: "**Two bills are due on Friday.**"})
+	tu.Own(context.Background(), "bike", "the morning watch is due", "The morning watch.")
+	if len(ps.all) != 1 || ps.all[0].Thread != "bike" {
+		t.Errorf("posted: %+v", ps.all)
+	}
+}

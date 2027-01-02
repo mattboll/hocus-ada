@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -17,10 +18,13 @@ import (
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/dream"
 	"github.com/mattboll/hocus-ada/internal/event"
+	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/improve"
 	"github.com/mattboll/hocus-ada/internal/mission"
+	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/registry"
+	"github.com/mattboll/hocus-ada/internal/routine"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
 	"github.com/mattboll/hocus-ada/internal/turn"
@@ -63,7 +67,7 @@ func cmdClock(args []string, out, errOut io.Writer) int {
 
 // cmdRun runs one background run; the clock starts it: assistant run <kind> [name] [folder].
 func cmdRun(args []string, out, errOut io.Writer) int {
-	usage := "usage: assistant run dream|digest|watch|imagine|improve [folder] | assistant run mission|designate|events|agent <name> [folder]"
+	usage := "usage: assistant run dream|digest|watch|imagine|improve [folder] | assistant run routine|mission|designate|events|agent <name> [folder]"
 	if len(args) == 0 {
 		fmt.Fprintln(errOut, usage)
 		return 2
@@ -87,7 +91,7 @@ func cmdRun(args []string, out, errOut io.Writer) int {
 		return 0
 	}
 	kind, rest, name := args[0], args[1:], ""
-	if kind == clock.Mission || kind == clock.Designate || kind == clock.Events {
+	if kind == clock.Routine || kind == clock.Mission || kind == clock.Designate || kind == clock.Events {
 		if len(rest) == 0 {
 			fmt.Fprintln(errOut, usage)
 			return 2
@@ -114,13 +118,14 @@ func cmdRun(args []string, out, errOut io.Writer) int {
 // backgroundRuns are the runs the clock starts, by kind.
 func backgroundRuns(p home.Paths, c home.Config) map[string]clock.RunFunc {
 	d := dream.New(p, c)
-	m := mission.New(p, c)
+	own := ownTurns{p: p, c: c}
 	return map[string]clock.RunFunc{
 		clock.Dream:   func(ctx context.Context, _ string) (clock.Report, error) { return d.Dream(ctx) },
 		clock.Digest:  func(ctx context.Context, _ string) (clock.Report, error) { return d.Digest(ctx) },
-		clock.Watch:   func(ctx context.Context, _ string) (clock.Report, error) { return m.Watch(ctx) },
-		clock.Imagine: func(ctx context.Context, _ string) (clock.Report, error) { return m.Imagine(ctx) },
-		clock.Mission: m.Mission,
+		clock.Watch:   own.watch,
+		clock.Imagine: own.imagine,
+		clock.Mission: own.mission,
+		clock.Routine: own.routine,
 		clock.Improve: improving(p, c).Run,
 		clock.Events: func(ctx context.Context, name string) (clock.Report, error) {
 			post := func(cmd door.Command) { door.OpenOutbox(p.State).Put(cmd) }
@@ -239,4 +244,67 @@ func improving(p home.Paths, c home.Config) *improve.Runs {
 	r := improve.New(p, c)
 	r.Version = version
 	return r
+}
+
+// ownTurns are the turns she starts herself on the clock (docs/architecture.md § 3, § 5.2): a
+// routine, the watch, imagining, a mission from before routines.
+type ownTurns struct {
+	p home.Paths
+	c home.Config
+}
+
+func (o ownTurns) run(ctx context.Context, threadName, why, text string) (clock.Report, error) {
+	t := turn.New(o.p, o.c, func(cmd door.Command) { door.OpenOutbox(o.p.State).Put(cmd) })
+	cost, err := t.Own(ctx, threadName, why, text)
+	return clock.Report{Cost: cost}, err
+}
+
+func (o ownTurns) routine(ctx context.Context, name string) (clock.Report, error) {
+	rs, err := routine.Load(o.p.Home)
+	if err != nil {
+		return clock.Report{}, err
+	}
+	r, ok := rs[name]
+	if !ok {
+		return clock.Report{}, fmt.Errorf("no routine %q in %s", name, routine.File)
+	}
+	return o.run(ctx, cmp.Or(r.Thread, door.General), fmt.Sprintf("your routine %q is due (%s)", name, r.Schedule), r.Text)
+}
+
+// WatchText is what the morning watch asks of her.
+const WatchText = "The morning watch. Look at what is coming and what matters today for the person: your view, " +
+	"your notes, your journal of the last days, and what you can check yourself (their mail, their calendar) when " +
+	"it helps. Tell them, in one short message, only what they would want to know today, with what you prepared " +
+	"for it. Do not tell again what you told them the last days. Most days, nothing."
+
+func (o ownTurns) watch(ctx context.Context, _ string) (clock.Report, error) {
+	return o.run(ctx, door.General, "the morning watch is due", WatchText)
+}
+
+func (o ownTurns) imagine(ctx context.Context, _ string) (clock.Report, error) {
+	topics, err := form.Lists{Home: o.p.Home}.Items(mission.TopicsList)
+	if err != nil {
+		return clock.Report{}, err
+	}
+	if len(topics) == 0 {
+		return clock.Report{State: "nothing to do", Line: "No topic yet."}, nil
+	}
+	return o.run(ctx, door.General, "imagining is due", "Ideas on the person's topics:\n- "+strings.Join(topics, "\n- ")+
+		"\n\nLook on the web for what is new on them, and give them a few ideas worth their time, each with its source. Nothing if nothing is worth it.")
+}
+
+// mission runs a skill with a schedule, from before routines, as a routine: its brief is its text.
+func (o ownTurns) mission(ctx context.Context, name string) (clock.Report, error) {
+	sk, err := reader.LoadSkill(o.p.Home, name)
+	if err != nil {
+		return clock.Report{}, err
+	}
+	if sk.Schedule == "" {
+		return clock.Report{}, fmt.Errorf("the skill %s has no schedule: it is not a mission", name)
+	}
+	text := strings.TrimSpace(sk.Brief)
+	if text == "" {
+		text = sk.Description
+	}
+	return o.run(ctx, cmp.Or(sk.Thread, door.General), fmt.Sprintf("your mission %q is due (%s)", name, sk.Schedule), text)
 }

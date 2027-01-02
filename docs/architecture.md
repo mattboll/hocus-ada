@@ -67,8 +67,7 @@ its thread (§ 6). It has:
   sub-agents, as a conversation has them;
 - **the person's own MCP servers and claude.ai connectors**, those their own Claude Code loads,
   and **hers** (`mcp.json` in her folder);
-- **the engine's server** (`assistant`): reminders and routines, agents, undo, and what talks to
-  the doors (a file to send, a question with buttons).
+- **the engine's server** (`assistant`): agents and undo.
 
 What is **not** carried over from the person's Claude Code: their `CLAUDE.md` and their own
 instructions, written for their own sessions. She has her persona (`internal/prompt/`), her style
@@ -89,8 +88,7 @@ She runs only when one of these starts her **[guaranteed]**:
 
 1. **a message of the person's** through a verified door (Slack, the desktop app, the terminal), or
    their click on a button she put to them;
-2. **a reminder or a routine** whose text they wrote, or she wrote and they accepted in their
-   words;
+2. **a routine** whose text they asked for (§ 5.2), or the morning watch;
 3. **an event they set up**: a mail they designated with a label only their account can set, a
    typed event on a project's forge (§ 5.4);
 4. **an agent** of hers that ends or asks something;
@@ -101,7 +99,7 @@ what they ask, as their conversation would, sending in their name or paying incl
 what they asked. Auto mode checks each action against their request **[auto mode]**.
 
 **A turn she started herself** (2 to 5) has no person in it. Claude Code sees as its request the
-text that started it, as written (the routine's, the reminder's, the event's typed values), with
+text that started it, as written (the routine's, the event's typed values), with
 the engine's frame: *the person is not here*. The guard:
 
 > On her own, she does not send anything in the person's name to someone else, pay, commit them,
@@ -138,7 +136,8 @@ that runs when your next message arrives goes first; your message then starts th
 
 ### 5.2 The clock
 
-- **Reminders**: a time and a text; at that time, a turn of hers with that text (§ 3).
+- **Reminders**: a time and a text, in her memory; at that time, the text is shown to the person
+  as written. No turn starts.
 - **Routines**: a text and a schedule, in `settings/routines.json`, which she writes when you ask
   for one ("every Monday, tell me what is due this week"). Each run is a turn she started herself.
   What the previous engine ran apart becomes a routine: the morning watch, the weekly ideas,

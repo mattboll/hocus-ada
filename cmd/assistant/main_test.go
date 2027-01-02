@@ -265,3 +265,36 @@ func TestRunNeedsAKind(t *testing.T) {
 		t.Errorf("an unknown kind: %d %q", code, e)
 	}
 }
+
+// A routine runs as a turn she starts herself, with its text, as written (docs/architecture.md
+// § 5.2); a mission from before routines runs the same way, its brief as its text.
+func TestARoutineIsHerOwnTurn(t *testing.T) {
+	fakeclaude.Isolate(t)
+	f := fakeclaude.Install(t, fakeclaude.Script{Result: "NOTHING", CostUSD: 0.02})
+	dir := filepath.Join(t.TempDir(), "assistant")
+	call("install", dir)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"language": "en"}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "settings", "routines.json"), []byte(`{"week": {"text": "Tell me what is due this week.", "schedule": "Mon 08:00"}}`), 0o600)
+	if code, _, e := call("run", "routine", "week", dir); code != 0 {
+		t.Fatalf("run routine: %d %q", code, e)
+	}
+	if code, _, _ := call("run", "routine", "nope", dir); code == 0 {
+		t.Error("an unknown routine ran")
+	}
+	os.MkdirAll(filepath.Join(dir, "memory", "skills"), 0o700)
+	os.WriteFile(filepath.Join(dir, "memory", "skills", "prices.md"), []byte("description: a price\nreads: web shop.example\nschedule: daily\nbrief:\n  Check the price of the M frame.\nform:\n  price: amount\n"), 0o600)
+	if code, _, e := call("run", "mission", "prices", dir); code != 0 {
+		t.Fatalf("run mission: %d %q", code, e)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 2 || !strings.Contains(calls[0].Stdin, "Tell me what is due this week.") || !strings.Contains(calls[0].Stdin, `your routine "week" is due`) ||
+		!strings.Contains(calls[1].Stdin, "Check the price of the M frame.") || !strings.Contains(calls[1].Stdin, "# You start this turn yourself") {
+		t.Fatalf("%d calls: %+v", len(calls), calls)
+	}
+	p, _ := home.Open(dir)
+	var mine strings.Builder
+	journal.Print(&mine, filepath.Join(p.Home, "journal"), time.Now().AddDate(0, 0, -1))
+	if !strings.Contains(mine.String(), "run routine week") || !strings.Contains(mine.String(), "Estimated cost: 0.020 $.") {
+		t.Errorf("your journal:\n%s", mine.String())
+	}
+}
