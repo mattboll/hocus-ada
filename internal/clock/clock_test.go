@@ -146,6 +146,7 @@ func TestJobsStartWhenDue(t *testing.T) {
 	h := setup(t)
 	h.k.Config.Schedule = map[string]string{"dream": "*-*-* 03:00", "watch": "*-*-* 09:30", "imagine": ""}
 	h.write(t, "memory/skills/price-check.md", "description: check a price\nreads: web shop.example\nschedule: *-*-* 09:10\nform:\n  price: amount\n")
+	h.write(t, "settings/routines.json", `{"bills": {"text": "Check the bills.", "schedule": "*-*-* 09:12"}}`)
 	h.k.Tick()
 	if len(h.started) != 0 {
 		t.Fatalf("a first tick started %v", h.started)
@@ -153,17 +154,18 @@ func TestJobsStartWhenDue(t *testing.T) {
 	h.now = time.Date(2026, 11, 12, 9, 15, 0, 0, time.Local)
 	h.k.Tick()
 	h.k.Tick()
-	if strings.Join(h.started, ",") != "mission price-check" {
+	if strings.Join(h.started, ",") != "mission price-check,routine bills" {
 		t.Fatalf("started %v", h.started)
 	}
 	h.now = time.Date(2026, 11, 13, 3, 1, 0, 0, time.Local)
 	h.k.Tick()
-	if strings.Join(h.started[1:], ",") != "dream,watch" {
+	if strings.Join(h.started[2:], ",") != "dream,watch" {
 		t.Errorf("started %v", h.started)
 	}
 	// A changed schedule starts over from now; a mission whose skill is gone is forgotten.
 	h.k.Config.Schedule["watch"] = "*-*-* 04:00"
 	os.Remove(filepath.Join(h.k.Paths.Home, "memory/skills/price-check.md"))
+	os.Remove(filepath.Join(h.k.Paths.Home, "settings/routines.json"))
 	h.started = nil
 	h.now = h.now.Add(2 * time.Hour)
 	h.k.Tick()

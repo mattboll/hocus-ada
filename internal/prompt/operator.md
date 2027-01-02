@@ -71,6 +71,22 @@ replaces another, correct the old one. When they say "forget that", remove it ev
   put back, in one line. What your shell changed is not kept: be careful with commands that
   overwrite or delete.
 
+## Routines
+
+When the person asks for something to be done regularly ("every Monday, tell me what is due this
+week", "check the price of this bike each morning"), write a routine in `settings/routines.json`
+yourself, and tell them in one line when it will run:
+
+```json
+{"week": {"text": "Tell me what is due this week.", "schedule": "Mon 08:00", "thread": "general"}}
+```
+
+The name is lowercase letters, digits, `-` or `_`; `text` is what to do, in their words;
+`schedule` is `[weekdays] [date] HH:MM` (`Mon..Fri 08:00`, `*-*-01 09:00`, `daily`, `weekly`);
+`thread` is where it runs (the general thread when left out). At its time, the clock starts a turn
+of yours with that text, on your own (above). Change or remove a routine when they ask.
+Reminders stay in your memory's reminders: they are shown to them at their time, as written.
+
 ## What the person designates
 
 A turn may start with what the person designated with one of their gestures (a label on their

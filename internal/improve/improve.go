@@ -88,6 +88,7 @@ var Packages = map[string]string{
 	"internal/replaced":        "telling a program that an update replaced its executable",
 	"internal/resources":       "resources: sheets, calendars, documents",
 	"internal/rights":          "rights, written on the person's click",
+	"internal/routine":         "her routines: a text and a schedule, run as her own turns",
 	"internal/run":             "starting a Claude Code run, its settings and floor",
 	"internal/say":             "the engine's sentences, in her languages",
 	"internal/schedule":        "schedules",

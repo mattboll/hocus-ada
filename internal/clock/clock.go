@@ -25,6 +25,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/notify"
 	"github.com/mattboll/hocus-ada/internal/project"
 	"github.com/mattboll/hocus-ada/internal/reader"
+	"github.com/mattboll/hocus-ada/internal/routine"
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/schedule"
@@ -47,6 +48,7 @@ const (
 	Imagine   = "imagine"
 	Improve   = "improve" // after a dream, on its own schedule (config.json's improve)
 	Mission   = "mission"
+	Routine   = "routine"   // a routine of settings/routines.json, as a turn she starts herself
 	Designate = "designate" // a designation of settings/designations.json, every few minutes
 	Events    = "events"    // a project's forge, read for its standing instructions (#103)
 )
@@ -223,6 +225,13 @@ func (k *Clock) Jobs() []Job {
 		if sk, err := reader.LoadSkill(k.Paths.Home, name); err == nil && sk.Schedule != "" {
 			out = append(out, Job{Kind: Mission, Name: name, Expr: sk.Schedule})
 		}
+	}
+	if rs, err := routine.Load(k.Paths.Home); err == nil {
+		for _, name := range rs.Names() {
+			out = append(out, Job{Kind: Routine, Name: name, Expr: rs[name].Schedule})
+		}
+	} else {
+		fmt.Fprintln(k.Log, "clock:", err)
 	}
 	if ps, err := project.Load(k.Paths.Home); err == nil {
 		for _, name := range ps.Names() {

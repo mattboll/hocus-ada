@@ -22,7 +22,7 @@ What we protect must be protected without making the person do her work.
 |---|---|
 | A public library of skills, some of them malicious | None. What she knows, she learned from the person |
 | A server open on the network | None. She runs locally; the doors connect outward, none receives a connection |
-| Strangers talking to her | Nobody but the person starts her: a verified door, a routine or reminder they asked for, an event they set up (architecture § 3, G1) **[guaranteed]** |
+| Strangers talking to her | Nobody but the person starts her: a verified door, a routine they asked for, the morning watch, an event they set up (architecture § 3, G1) **[guaranteed]** |
 | Her changing the engine | The engine is root's, in `/usr/bin` (G4) **[guaranteed]** |
 
 ## 2. What we protect against

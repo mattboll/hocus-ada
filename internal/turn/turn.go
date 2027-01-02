@@ -81,6 +81,9 @@ type Turns struct {
 
 	mu    sync.Mutex
 	quiet bool // this turn may end in Nothing, and then posts nothing
+	own   bool // she started this turn herself: it counts in the daily budget
+	// cost is what the last turn cost, for the clock's line in the journal.
+	cost float64
 }
 
 // Nothing is the whole answer of a turn after a click that has nothing to add: nothing is posted.
@@ -352,16 +355,50 @@ func (t *Turns) Designated(ctx context.Context, threadName, name, server string,
 		return err
 	}
 	errs := []error{t.Yours.Append(t.now(), thread.Who(thread.You, th.Name), fmt.Sprintf("Designated with %s: %d item(s).", name, len(items)))}
-	errs = append(errs, t.operatorTurn(ctx, th, fmt.Sprintf("# What the person designated\n\n"+
-		"Not a message: the person designated %d item(s) on the server %s with their gesture %q. The engine "+
-		"found their identifiers itself and read nothing else of them.\n\n```json\n%s\n```\n\n"+
-		"Do what this designation is for, as your memory of the person says. To know what an item holds, read "+
-		"it yourself with the tools of the server %s, by its id. When you do not know what they want done, ask "+
-		"them.\n", len(items), server, name, b, server)))
+	t.quiet, t.own = true, true
+	defer func() { t.quiet, t.own = false, false }()
+	errs = append(errs, t.operatorTurn(ctx, th, Frame(fmt.Sprintf("the person designated %d item(s) on the server %s with their gesture %q", len(items), server, name),
+		fmt.Sprintf("```json\n%s\n```\n\nDo what this designation is for, as your memory of the person says. Read each item "+
+			"yourself with the tools of the server %s, by its id. When you do not know what they want done, ask them.", b, server))))
 	msg := "designation " + name + " in " + th.Name
 	errs = append(errs, AfterWrite(t.Paths, t.now(), msg), t.Outside.Commit(msg))
 	t.alert()
 	return errors.Join(errs...)
+}
+
+// Frame is what a turn she starts herself is given (docs/architecture.md § 3, G7): why the person
+// is not here, then the text that started it, as written, then the guard.
+func Frame(why, text string) string {
+	return "# You start this turn yourself\n\nThe person is not here: " + why + ". What started this turn, as written:\n\n" +
+		strings.TrimSpace(text) + "\n\n" +
+		"Do the work. On your own, do not send anything in their name to someone else, pay, commit them (sign, " +
+		"confirm, cancel a contract) or destroy what cannot be undone: prepare it, and ask them in this thread, in one " +
+		"line, with what you prepared; their answer starts a turn of theirs. When there is nothing worth telling " +
+		"them, answer exactly " + Nothing + ", and nothing is posted.\n"
+}
+
+// Own runs a turn she starts herself in the thread threadName (a routine, the watch, a mission):
+// why says what started it, text is what it says, as written. It counts in the daily budget and
+// returns what it cost. It waits for the folder's exchange lock.
+func (t *Turns) Own(ctx context.Context, threadName, why, text string) (float64, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	unlock, err := Lock(t.Paths, true)
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
+	threads, err := thread.List(t.Paths.Home, say.Say(t.lang(), "general"))
+	if err != nil {
+		return 0, err
+	}
+	th := thread.Find(threads, threadName)
+	t.quiet, t.own, t.cost = true, true, 0
+	defer func() { t.quiet, t.own = false, false }()
+	errs := []error{t.operatorTurn(ctx, th, Frame(why, text))}
+	msg := "her own turn in " + th.Name
+	errs = append(errs, AfterWrite(t.Paths, t.now(), msg))
+	return t.cost, errors.Join(errs...)
 }
 
 // Clicked continues the operator's conversation right after the person decided the post id
@@ -443,7 +480,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 		Connectors:    true,
 		MaxTurns:      MaxTurns,
 		Timeout:       Timeout,
-		AnswersPerson: true,
+		AnswersPerson: !t.own,
 		Session:       run.Session{Mode: run.NewSession, ID: sess.ID},
 		MCPConfig:     mcp,
 	}
@@ -469,6 +506,7 @@ func (t *Turns) operatorTurn(ctx context.Context, th thread.Thread, body string)
 // failed, never silence.
 func (t *Turns) answer(ctx context.Context, spec run.Spec) string {
 	res, err := t.Runner.Start(ctx, spec)
+	t.cost = res.CostUSD
 	why := ""
 	if old, ok := run.IsTooOld(err); ok {
 		return say.Say(t.lang(), "claude_too_old", old.Have, old.Min)
