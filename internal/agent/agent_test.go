@@ -148,12 +148,9 @@ func TestAnAgentsRun(t *testing.T) {
 	if got.State != Done || got.Runs != 1 || got.Prompt != "" {
 		t.Errorf("record: %+v", got)
 	}
-	mine, outside := journals(t, w.a.Paths)
-	if !strings.Contains(mine, "The agent of app: done") || strings.Contains(mine, "pull request") {
-		t.Errorf("your journal holds its state, not its message:\n%s", mine)
-	}
-	if !strings.Contains(outside, "opened a pull request") {
-		t.Errorf("the outside journal lacks its message:\n%s", outside)
+	mine, _ := journals(t, w.a.Paths)
+	if !strings.Contains(mine, "The agent of app: done") || !strings.Contains(mine, "opened a pull request") {
+		t.Errorf("your journal lacks its state or its message:\n%s", mine)
 	}
 	es, _ := registry.Open(w.a.Paths.Home).Since(time.Now().Add(-time.Hour))
 	if len(es) != 1 || es[0].From != registry.Agent || es[0].Name != "app" || es[0].Values["state"] != "done" || len(es[0].Values) != 2 {

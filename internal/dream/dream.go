@@ -18,7 +18,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/mark"
 	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/prompt"
 	"github.com/mattboll/hocus-ada/internal/reader"
@@ -75,12 +74,12 @@ func (d *Dreamer) now() time.Time {
 }
 
 // Spec is the run of the dream or the digest: its own role, her folder read, her memory written,
-// nothing else: no network, no server, no shell. Its hook refuses whatever would read outside
-// content: memory/outside/, a day of your journal with a marked entry (§ 3.2).
+// nothing else: no network, no server, no shell. It reads her whole memory and the whole journal:
+// there is one memory (docs/architecture.md § 5.3).
 func Spec(p home.Paths, kind string) (run.Spec, error) {
-	hook, err := mark.CleanHook(p)
+	var err error
 	s := run.Spec{
-		Kind: kind, Role: run.Dream, Hook: hook,
+		Kind: kind, Role: run.Dream,
 		Tools: []string{"Read", "Grep", "Glob", "Edit", "Write"},
 		Allow: []string{"Read(/" + p.Home + "/**)", "Grep", "Glob", "Edit(/" + p.Home + "/memory/**)"},
 	}
@@ -107,6 +106,14 @@ func (d *Dreamer) Dream(ctx context.Context) (clock.Report, error) {
 	since := st.LastDream
 	if err := turn.AfterWrite(d.Paths, start, "before the dream"); err != nil {
 		return clock.Report{}, err
+	}
+	// What an older engine kept apart joins her memory, once, in a commit of its own (§ 8).
+	if n, err := memory.FoldOutside(d.Paths.Home, start); err != nil {
+		return clock.Report{}, err
+	} else if n > 0 {
+		if err := turn.AfterWrite(d.Paths, start, "memory: memory/outside folded in"); err != nil {
+			return clock.Report{}, err
+		}
 	}
 	jtext, err := journalSince(d.Paths, since)
 	if err != nil {
@@ -230,8 +237,8 @@ func (d *Dreamer) Digest(ctx context.Context) (clock.Report, error) {
 	return rep, errors.Join(append([]error{runErr}, errs...)...)
 }
 
-// journalSince is your journal since a time, word for word, its most recent part when long; never
-// what a session that read outside content said (docs/architecture.md § 3.2).
+// journalSince is your journal since a time, word for word, its most recent part when long; what
+// an older engine marked included.
 func journalSince(p home.Paths, since time.Time) (string, error) {
 	entries, err := journal.OpenYours(p).Since(since)
 	if err != nil {
@@ -239,7 +246,7 @@ func journalSince(p home.Paths, since time.Time) (string, error) {
 	}
 	var parts []string
 	for _, e := range entries {
-		if e.When.Before(since.Truncate(time.Minute)) || e.Marked {
+		if e.When.Before(since.Truncate(time.Minute)) {
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%s · %s\n%s", e.When.Format("2006-01-02 15:04"), e.Who, e.Text))
