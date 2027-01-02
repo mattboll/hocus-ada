@@ -229,13 +229,26 @@ type SettingsSpec struct {
 	ShellNoWrite []string
 }
 
-// AutoSettings are her turn's settings in auto mode (docs/architecture.md § 2): no floor, no
-// sandbox, no hook, as in the person's own conversation; only Claude Code's automatic memory is
-// off, her memory being her folder.
-func AutoSettings() Settings {
-	return Settings{Permissions: Permissions{Allow: []string{}, Deny: []string{}, DefaultMode: "auto",
-		DisableBypassPermissionsMode: "disable"}}
+// AutoSettings are the settings of a run in auto mode (docs/architecture.md § 2): no floor, no
+// sandbox, as in the person's own conversation; Claude Code's automatic memory off, her memory
+// being her folder. before and after, when set, run around each call of her file tools: the
+// copies that make her changes undoable (§ 5.6).
+func AutoSettings(before, after string) Settings {
+	// No list is null: Claude Code ignores a settings file it cannot validate, hooks included.
+	s := Settings{Permissions: Permissions{Allow: []string{}, Deny: []string{}, DefaultMode: "auto",
+		DisableBypassPermissionsMode: "disable"},
+		Sandbox: Sandbox{Filesystem: Filesystem{DenyWrite: []string{}, DenyRead: []string{}}, Network: Network{AllowedDomains: []string{}}}}
+	if before != "" && after != "" {
+		s.Hooks = map[string][]HookMatcher{
+			"PreToolUse":  {{Matcher: FileMatcher, Hooks: []Hook{{Type: "command", Command: before, Timeout: 120}}}},
+			"PostToolUse": {{Matcher: FileMatcher, Hooks: []Hook{{Type: "command", Command: after, Timeout: 120}}}},
+		}
+	}
+	return s
 }
+
+// FileMatcher are the file tools that change a file: the calls undo keeps a copy around.
+const FileMatcher = "Edit|MultiEdit|Write|NotebookEdit"
 
 // Build makes the settings of a run. It refuses an allow rule that touches what the floor
 // protects, and a role it does not know.

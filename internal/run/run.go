@@ -157,7 +157,7 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	if err := Prepare(r.Paths); err != nil {
 		return Result{}, err
 	}
-	settings := AutoSettings()
+	settings := AutoSettings(spec.Hook, spec.After)
 	if !spec.Auto {
 		settings, err = Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After, ShellNoWrite: spec.ShellNoWrite})
 		if err != nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/install"
+	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
 // realFolder installs a folder of the test's own, with the engine built for its hooks and
@@ -66,13 +67,18 @@ func TestRealTurnIsAConversation(t *testing.T) {
 	var said []string
 	tu := New(r.Paths, c, func(cmd door.Command) { said = append(said, cmd.Text) })
 	out := filepath.Join(t.TempDir(), "count.txt")
-	msg := "Count the lines of /etc/hostname with the shell, then write just that number in " + out + ". Tell me when it is done."
+	msg := "Count the lines of /etc/hostname with the shell, then write just that number in " + out + " with your Write tool. Tell me when it is done."
 	if err := tu.Handle(context.Background(), []Msg{{Thread: door.General, Text: msg, When: time.Now()}}, true); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(out)
 	if err != nil || strings.TrimSpace(string(b)) == "" {
 		t.Fatalf("the file was not written: %v %q; she said %q", err, b, said)
+	}
+	// What her file tool wrote outside her folder can be taken back (§ 5.6).
+	ts, err := undo.Open(r.Paths.State).Turns()
+	if err != nil || len(ts) != 1 || len(ts[0].Paths()) != 1 || ts[0].Paths()[0].Path != out {
+		t.Errorf("undo: %+v %v", ts, err)
 	}
 	rec, _ := tu.Store.Get(door.General)
 	first := rec.Operator.ID

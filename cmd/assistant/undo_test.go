@@ -10,7 +10,6 @@ import (
 
 	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/mark"
 	"github.com/mattboll/hocus-ada/internal/thread"
 	"github.com/mattboll/hocus-ada/internal/undo"
 )
@@ -25,105 +24,82 @@ func giveForWriting(t *testing.T, home, folder string) {
 	}
 }
 
-// What her shell and her file tools change in a folder given for writing is kept before, recorded
-// after, in the outside journal, and put back by assistant undo (#22).
+// What her file tools change outside her folder is kept before, recorded after, in your journal,
+// and put back by assistant undo (docs/architecture.md § 5.6).
 func TestHerChangesAreTakenBack(t *testing.T) {
-	dir, p, c := answerFolder(t)
+	dir, p, _ := answerFolder(t)
 	given := t.TempDir()
 	given, _ = filepath.EvalSymlinks(given)
 	os.WriteFile(filepath.Join(given, "edited.txt"), []byte("the person's\n"), 0o644)
-	os.WriteFile(filepath.Join(given, "deleted.txt"), []byte("kept\n"), 0o644)
-	os.WriteFile(filepath.Join(given, ".env"), []byte("TOKEN=1\n"), 0o600)
-	giveForWriting(t, p.Home, given)
 
 	defer func() { stdin = os.Stdin }()
 	store := thread.OpenStore(p.State)
 	sess, _, _ := store.OperatorSession("general", time.Now(), t.TempDir())
 	turn := undo.NewTurn(time.Now())
-	if err := undoStore(p).SetShell(turn, []string{given}); err != nil {
-		t.Fatal(err)
-	}
 	callJSON := func(tool, id string, input map[string]any) string {
 		b, _ := json.Marshal(map[string]any{"tool_name": tool, "tool_use_id": id, "tool_input": input})
 		return string(b)
 	}
-	before := func(in string) (int, string) {
+	hook := func(name, in string) (int, string) {
 		stdin = strings.NewReader(in)
-		code, _, e := call("hook-mark", dir, "operator", "general", sess.ID, turn)
+		code, _, e := call(name, dir, "general", sess.ID, turn)
 		return code, e
 	}
-	after := func(in string) {
+	around := func(in string, change func()) {
 		t.Helper()
-		stdin = strings.NewReader(in)
-		if code, _, e := call("hook-after", dir, "general", sess.ID, turn); code != 0 {
+		if code, e := hook("hook-before", in); code != 0 {
+			t.Fatalf("before: %d %s", code, e)
+		}
+		change()
+		if code, e := hook("hook-after", in); code != 0 {
 			t.Fatalf("after: %d %s", code, e)
 		}
 	}
 
-	// Her shell: a command that edits, creates and deletes.
-	sh := callJSON("Bash", "toolu_1", map[string]any{"command": "work"})
-	if code, e := before(sh); code != 0 {
-		t.Fatalf("before the command: %d %s", code, e)
-	}
-	os.WriteFile(filepath.Join(given, "edited.txt"), []byte("hers\n"), 0o644)
-	os.Remove(filepath.Join(given, "deleted.txt"))
-	os.MkdirAll(filepath.Join(given, "made"), 0o755)
-	os.WriteFile(filepath.Join(given, "made/new.txt"), []byte("new\n"), 0o644)
-	after(sh)
-
-	// Her file tool: the engine keeps the file before the call (the call itself is hers to make
-	// from #23), and records it after.
-	wr := callJSON("Write", "toolu_2", map[string]any{"file_path": filepath.Join(given, "written.txt"), "content": "w"})
-	wc, _ := mark.ParseCall([]byte(wr))
-	if why := undoBefore(p, c, "general", turn, wc); why != "" {
-		t.Fatal(why)
-	}
-	os.WriteFile(filepath.Join(given, "written.txt"), []byte("w"), 0o644)
-	after(wr)
-
-	// A call with no turn to keep its copy under does not run.
-	if why := undoBefore(p, c, "general", "", wc); why == "" {
-		t.Error("a write with no turn")
+	// An edit, and a new file in a folder that did not exist: no folder was given first.
+	around(callJSON("Edit", "toolu_1", map[string]any{"file_path": filepath.Join(given, "edited.txt")}), func() {
+		os.WriteFile(filepath.Join(given, "edited.txt"), []byte("hers\n"), 0o644)
+	})
+	around(callJSON("Write", "toolu_2", map[string]any{"file_path": filepath.Join(given, "made/written.txt"), "content": "w"}), func() {
+		os.MkdirAll(filepath.Join(given, "made"), 0o755)
+		os.WriteFile(filepath.Join(given, "made/written.txt"), []byte("w"), 0o644)
+	})
+	// In her own folder, which has its own history: no copy.
+	around(callJSON("Write", "toolu_3", map[string]any{"file_path": filepath.Join(p.Home, "memory/x.md"), "content": "x"}), func() {
+		os.WriteFile(filepath.Join(p.Home, "memory/x.md"), []byte("x"), 0o644)
+	})
+	// A call with no id to keep its copy under does not run.
+	if code, _ := hook("hook-before", callJSON("Write", "", map[string]any{"file_path": filepath.Join(given, "y")})); code != 2 {
+		t.Errorf("a write with no id: %d", code)
 	}
 
-	// Listed, in the outside journal, put back.
+	// Listed, in your journal, put back.
 	code, out, _ := call("undo", dir)
-	if code != 0 || !strings.Contains(out, turn) || !strings.Contains(out, "deleted "+filepath.Join(given, "deleted.txt")) ||
-		!strings.Contains(out, "created "+filepath.Join(given, "written.txt")) || strings.Contains(out, ".env") {
+	if code != 0 || !strings.Contains(out, turn) || !strings.Contains(out, "changed "+filepath.Join(given, "edited.txt")) ||
+		!strings.Contains(out, "created "+filepath.Join(given, "made/written.txt")) || strings.Contains(out, "memory/x.md") {
 		t.Fatalf("list: %d %s", code, out)
 	}
-	es, _ := journal.OpenOutside(p).ForPerson(time.Time{})
+	es, _ := journal.OpenYours(p).Since(time.Time{})
 	var j strings.Builder
 	for _, e := range es {
 		j.WriteString(e.Who + ": " + e.Text + "\n")
 	}
 	if !strings.Contains(j.String(), turn+" changed "+filepath.Join(given, "edited.txt")) {
-		t.Errorf("outside journal: %s", j.String())
+		t.Errorf("your journal: %s", j.String())
 	}
 	code, out, _ = call("undo", turn, dir)
 	if code != 0 || strings.Contains(out, "Left") {
 		t.Fatalf("undo: %d %s", code, out)
 	}
-	for name, want := range map[string]string{"edited.txt": "the person's\n", "deleted.txt": "kept\n", ".env": "TOKEN=1\n"} {
-		if b, _ := os.ReadFile(filepath.Join(given, name)); string(b) != want {
-			t.Errorf("%s: %q", name, b)
-		}
+	if b, _ := os.ReadFile(filepath.Join(given, "edited.txt")); string(b) != "the person's\n" {
+		t.Errorf("edited.txt: %q", b)
 	}
-	for _, name := range []string{"made", "written.txt"} {
-		if _, err := os.Lstat(filepath.Join(given, name)); !os.IsNotExist(err) {
-			t.Errorf("%s is still there", name)
-		}
+	if _, err := os.Lstat(filepath.Join(given, "made")); !os.IsNotExist(err) {
+		t.Error("made is still there")
 	}
 	// Her own tool says the same.
 	if text, err := undoList(p, 20); err != nil || !strings.Contains(text, turn) {
 		t.Errorf("her list: %q %v", text, err)
-	}
-	// A folder no longer given for writing is not written by undo.
-	os.Remove(filepath.Join(p.Home, access.File))
-	ts, _ := undoStore(p).Turns()
-	text, err := undoTurn(p, c, ts[0].ID, "general")
-	if err != nil || !strings.Contains(text, "not in a folder given for writing now") {
-		t.Errorf("not given: %q %v", text, err)
 	}
 }
 
