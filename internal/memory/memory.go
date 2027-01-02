@@ -3,7 +3,6 @@
 package memory
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,11 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mattboll/hocus-ada/internal/destination"
 	"github.com/mattboll/hocus-ada/internal/home"
-	"github.com/mattboll/hocus-ada/internal/reader"
-	"github.com/mattboll/hocus-ada/internal/registry"
-	"github.com/mattboll/hocus-ada/internal/resources"
+	"github.com/mattboll/hocus-ada/internal/routine"
 )
 
 // Her memory's files the engine reads or writes, relative to her folder.
@@ -213,11 +209,7 @@ func View(p home.Paths, now time.Time) string {
 		}
 	}
 	section(&sb, "In the next 30 days (from your notes)", strings.Join(soon, "\n"), 6000)
-	section(&sb, "Your missions, and what each returned last (from the registry)", missions(p.Home), 4000)
-	section(&sb, "Skills refused: they read the person's data or draft, which you now do yourself (to remove)", refused(p.Home), 2000)
-	section(&sb, "The resources the person handed you (settings/resources.json)", resourcesOf(p.Home), 3000)
-	section(&sb, "Where you may send without asking (settings/destinations.json): a call classified exit whose every "+
-		"destination is here goes at once, and the person is told in one line; any other is a card", destinationsOf(p.Home), 2000)
+	section(&sb, "Your routines (settings/routines.json; older missions in memory/skills/ run as routines too)", routines(p.Home), 4000)
 	section(&sb, "Your questions for them (memory/questions.md)", file(p.Home, QuestionsFile), 4000)
 	section(&sb, "Your pending reminders (memory/reminders.md)", strings.Join(Pending(file(p.Home, RemindersFile)), "\n"), 4000)
 	section(&sb, "What you plan to tell them (memory/to-tell.md)", strings.Join(Pending(file(p.Home, ToTellFile)), "\n"), 4000)
@@ -272,86 +264,41 @@ func lastDays(homeDir string, n int) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// resourcesOf lists her resources and their settings.
-func resourcesOf(homeDir string) string {
-	rs, err := resources.Load(homeDir)
+// routines lists her routines and an older engine's missions.
+func routines(homeDir string) string {
+	rs, err := routine.Load(homeDir)
 	if err != nil {
 		return "(" + err.Error() + ")"
 	}
 	var out []string
-	for _, name := range rs.Names() {
-		r := rs[name]
-		if r.Rclone != "" {
-			out = append(out, fmt.Sprintf("- %s · a folder of their drive (%s), files deposited in it only: deposit(file, %s)", name, r.Rclone, name))
-			continue
+	for _, group := range []struct {
+		what string
+		rs   routine.Routines
+	}{{"routine", rs}, {"mission", routine.Missions(homeDir)}} {
+		for _, name := range group.rs.Names() {
+			r := group.rs[name]
+			out = append(out, fmt.Sprintf("- %s · %s · %s · %s", name, group.what, r.Schedule, oneLine(r.Text)))
 		}
-		read := "read as outside content"
-		if r.Read == resources.ReadYou {
-			read = "read as the person's own: a call naming it does not mark you"
-		}
-		out = append(out, fmt.Sprintf("- %s · on %s · id %s · %s", name, r.Server, r.ID, read))
 	}
 	return strings.Join(out, "\n")
 }
 
-// destinationsOf lists the destinations the person approved.
-func destinationsOf(homeDir string) string {
-	d, err := destination.Load(homeDir)
-	if err != nil {
-		return "(" + err.Error() + ")"
+func oneLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:160]) + "…"
 	}
-	var out []string
-	for _, a := range d.Addresses {
-		out = append(out, "- "+a)
-	}
-	for _, x := range d.Domains {
-		out = append(out, "- any address at "+x)
-	}
-	for _, r := range d.Resources {
-		out = append(out, "- the resource "+r)
-	}
-	return strings.Join(out, "\n")
+	return s
 }
 
-// refused lists her skills the engine refuses because they read the person's data.
-func refused(homeDir string) string {
-	names, err := reader.Refused(homeDir)
+// StyleFile is her note of how the person likes to be written to.
+const StyleFile = "memory/style.md"
+
+// Style is how the person likes to be written to, from her memory; "" when she has no note.
+func Style(home string) string {
+	b, err := os.ReadFile(filepath.Join(home, StyleFile))
 	if err != nil {
 		return ""
 	}
-	var out []string
-	for _, n := range names {
-		out = append(out, "- "+n+" ("+reader.SkillsDir+"/"+n+".md)")
-	}
-	return strings.Join(out, "\n")
-}
-
-// missions lists her skills that have a schedule, with the last values the registry holds.
-func missions(homeDir string) string {
-	names, _ := filepath.Glob(filepath.Join(homeDir, reader.SkillsDir, "*.md"))
-	sort.Strings(names)
-	reg := registry.Open(homeDir)
-	var out []string
-	for _, f := range names {
-		name := strings.TrimSuffix(filepath.Base(f), ".md")
-		sk, err := reader.LoadSkill(homeDir, name)
-		if err != nil {
-			continue
-		}
-		if sk.Schedule == "" {
-			continue
-		}
-		line := fmt.Sprintf("- %s · %s · %s", name, sk.Schedule, sk.Description)
-		if e, ok, err := reg.Last(registry.Mission, name); err == nil && ok {
-			b, _ := json.Marshal(e.Values)
-			line += fmt.Sprintf(" · last: %s %s", e.At.Format("2006-01-02 15:04"), b)
-			if len(e.Rejected) > 0 {
-				line += " rejected: " + strings.Join(e.Rejected, ", ")
-			}
-		} else {
-			line += " · last: never"
-		}
-		out = append(out, line)
-	}
-	return strings.Join(out, "\n")
+	return strings.TrimSpace(string(b))
 }

@@ -16,18 +16,14 @@ import (
 
 	"github.com/mattboll/hocus-ada/internal/agent"
 	"github.com/mattboll/hocus-ada/internal/door"
-	"github.com/mattboll/hocus-ada/internal/exit"
 	"github.com/mattboll/hocus-ada/internal/fakeclaude"
 	"github.com/mattboll/hocus-ada/internal/fakemcp"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/install"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/project"
-	"github.com/mattboll/hocus-ada/internal/reader"
-	"github.com/mattboll/hocus-ada/internal/rights"
+	"github.com/mattboll/hocus-ada/internal/memory"
 	"github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/thread"
-	"github.com/mattboll/hocus-ada/internal/tools"
 )
 
 func TestMain(m *testing.M) {
@@ -239,7 +235,7 @@ func TestHerTurnIsAConversation(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
 	os.WriteFile(filepath.Join(cfg, ".claude.json"), []byte(`{"mcpServers": {"desk": {"command": "desk-server"}}}`), 0o600)
 	os.WriteFile(filepath.Join(tu.Paths.Home, "mcp.json"), []byte(`{"mcpServers": {"mail": {"command": "mail-server"}}}`), 0o600)
-	os.WriteFile(filepath.Join(tu.Paths.Home, reader.StyleFile), []byte("Short sentences, no emoji.\n"), 0o600)
+	os.WriteFile(filepath.Join(tu.Paths.Home, memory.StyleFile), []byte("Short sentences, no emoji.\n"), 0o600)
 	now := time.Now()
 	if err := tu.Handle(context.Background(), []Msg{{Thread: "bike", Text: "Print my train ticket.", When: now}}, true); err != nil {
 		t.Fatal(err)
@@ -306,83 +302,6 @@ func TestHerTurnIsAConversation(t *testing.T) {
 	}
 }
 
-func TestAClickContinuesHerConversation(t *testing.T) {
-	tu, f, ps := setup(t, fakeclaude.Script{Result: "Thanks. Next, the sheet itself:"})
-	bike := thread.Thread{Name: "bike", Title: "Bike"}
-	p, err := tu.Rights.Propose(bike, rights.Proposal{Kind: rights.Style, Content: "Short sentences."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	tu.Rights.Decide(p.ID, "yes")
-	before := len(ps.all)
-	if err := tu.Clicked(context.Background(), p.ID); err != nil {
-		t.Fatal(err)
-	}
-	calls := f.Calls(t)
-	if len(calls) != 1 || !strings.Contains(calls[0].Stdin, "# The person just clicked") ||
-		!strings.Contains(calls[0].Stdin, "The person accepted your proposal") {
-		t.Fatalf("calls: %d\n%v", len(calls), calls)
-	}
-	if strings.Contains(calls[0].Stdin, "Your proposals, decided since") {
-		t.Errorf("the outcome told twice:\n%s", calls[0].Stdin)
-	}
-	if len(ps.all) != before+1 || ps.all[before].Thread != "bike" || ps.all[before].Text != "Thanks. Next, the sheet itself:" {
-		t.Errorf("posts: %+v", ps.all[before:])
-	}
-	// Once only: a second click, or the next message, does not tell it again.
-	tu.Clicked(context.Background(), p.ID)
-	tu.Handle(context.Background(), []Msg{{Thread: "bike", Text: "And now?", When: time.Now()}}, true)
-	calls = f.Calls(t)
-	if len(calls) != 2 || strings.Contains(calls[1].Stdin, "Your proposals, decided since") {
-		t.Errorf("after: %d calls", len(calls))
-	}
-}
-
-// No is an answer too; with nothing to add, she posts nothing.
-func TestANoWithNothingToAddPostsNothing(t *testing.T) {
-	tu, f, ps := setup(t, fakeclaude.Script{Result: Nothing})
-	p, _ := tu.Rights.Propose(thread.Thread{Name: "bike", Title: "Bike"}, rights.Proposal{Kind: rights.Style, Content: "Short sentences."})
-	tu.Rights.Decide(p.ID, "no")
-	before := len(ps.all)
-	if err := tu.Clicked(context.Background(), p.ID); err != nil {
-		t.Fatal(err)
-	}
-	if calls := f.Calls(t); len(calls) != 1 || !strings.Contains(calls[0].Stdin, "The person declined your proposal") {
-		t.Fatalf("calls: %v", calls)
-	}
-	if len(ps.all) != before {
-		t.Errorf("posted: %+v", ps.all[before:])
-	}
-	if strings.Contains(journalText(t, tu.Paths.Home), Nothing) {
-		t.Error("her silence is in the journal")
-	}
-	// A word of hers in a message turn is posted, whatever it is.
-	tu.Handle(context.Background(), []Msg{{Thread: "bike", Text: "Say it.", When: time.Now()}}, true)
-	if len(ps.all) != before+1 {
-		t.Errorf("a message turn posted nothing")
-	}
-}
-
-// A click on a reader's proposal, or one not decided, does not start the operator (I2).
-func TestAClickOnAReadersProposalStartsNothing(t *testing.T) {
-	tu, f, _ := setup(t, fakeclaude.Script{Result: "Hm."})
-	bike := thread.Thread{Name: "bike", Title: "Bike"}
-	if err := tu.Rights.ProposeItem(bike, "shops", "Initech"); err != nil {
-		t.Fatal(err)
-	}
-	ws, _ := tu.Rights.Waiting()
-	mine, _ := tu.Rights.Propose(bike, rights.Proposal{Kind: rights.Style, Content: "Short."})
-	tu.Clicked(context.Background(), mine.ID) // not decided yet
-	for _, w := range ws {
-		tu.Rights.Decide(w.ID, "yes")
-		tu.Clicked(context.Background(), w.ID)
-	}
-	tu.Clicked(context.Background(), "p-unknown")
-	if calls := f.Calls(t); len(calls) != 0 {
-		t.Errorf("the operator ran: %d", len(calls))
-	}
-}
-
 func TestANewSessionHasHerMemoryInViewAndEachTurnIsCommitted(t *testing.T) {
 	tu, f, _ := setup(t, fakeclaude.Script{Result: "Noted.", Files: map[string]string{
 		"memory/notes/people/sam.md": "# Sam\n- [show] " + time.Now().AddDate(0, 0, 3).Format("2006-01-02") + " · said\n",
@@ -444,82 +363,10 @@ func TestAnAnswerUnderAnAgentsMessageResumesIt(t *testing.T) {
 	}
 }
 
-// TestAClickedWebCardStartsItsBrief checks the click on a web run's card (§ 3.3): the engine
-// starts the web run on the card's brief, exactly, and she learns its state, validated values and
-// text, in a session marked before it starts (#5); the web run's message does not go to the person.
-func TestAClickedWebCardStartsItsBrief(t *testing.T) {
-	tu, f, ps := setup(t, fakeclaude.Script{Result: "The M is 129.90.\n```form\n{\"price\": \"129.90 EUR\"}\n```"})
-	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok") // a web run needs a login of its own
-	os.MkdirAll(filepath.Join(tu.Paths.Home, reader.SkillsDir), 0o700)
-	os.WriteFile(reader.SkillPath(tu.Paths.Home, "prices"), []byte("description: a price\nreads: web shop.example\nform:\n  price: amount\n"), 0o600)
-	rec, err := tu.Exits.Stop(thread.Thread{Name: "bike", Title: "Bike"}, exit.EngineServer, exit.WebTool, tools.Exit,
-		json.RawMessage(`{"skill":"prices","brief":"The M frame, for a rider of 1.80 m."}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(f.Calls(t)); n != 0 {
-		t.Fatalf("%d runs before the click", n)
-	}
-	if _, err := tu.Exits.Decide(context.Background(), rec.ID, exit.ChoiceDo); err != nil {
-		t.Fatal(err)
-	}
-	calls := f.Calls(t)
-	if len(calls) != 1 || !strings.Contains(calls[0].Stdin, "The M frame, for a rider of 1.80 m.") {
-		t.Fatalf("the web run: %+v", calls)
-	}
-	if args := strings.Join(calls[0].Args, " "); !strings.Contains(args, "WebFetch(domain:shop.example)") {
-		t.Errorf("not a web run: %s", args)
-	}
-	for _, c := range ps.all {
-		if strings.Contains(c.Text, "The M is 129.90.") {
-			t.Errorf("the web run's message went to the person: %+v", c)
-		}
-	}
-	if err := tu.Clicked(context.Background(), rec.ID); err != nil {
-		t.Fatal(err)
-	}
-	calls = f.Calls(t)
-	told := calls[len(calls)-1].Stdin
-	if len(calls) != 2 || !strings.Contains(told, `"price":"129.90 EUR"`) || !strings.Contains(told, `"text":"The M is 129.90."`) {
-		t.Errorf("she learns: %q", told)
-	}
-}
-
-// TestAClickedAgentCardStartsItsInstruction checks the click on an agent's card (§ 3.6): the
-// engine starts the agent on the card's instruction, exactly.
-func TestAClickedAgentCardStartsItsInstruction(t *testing.T) {
-	tu, _, _ := setup(t, fakeclaude.Script{Result: "Done."})
-	work := t.TempDir()
-	os.MkdirAll(filepath.Join(work, ".git"), 0o700)
-	ps := project.Projects{"app": {Path: work, Branch: "main", MaxTurns: 5, Minutes: 5, Budget: 1}}
-	os.MkdirAll(filepath.Join(tu.Paths.Home, "settings"), 0o700)
-	os.WriteFile(filepath.Join(tu.Paths.Home, project.File), []byte(ps.Text()), 0o600)
-	project.SaveToken(tu.Paths, "app", "ghp_x")
-	var started []string
-	tu.Agents.Detach = func(id string) error { started = append(started, id); return nil }
-	rec, err := tu.Exits.Stop(thread.Thread{Name: "bike", Title: "Bike"}, exit.EngineServer, exit.AgentTool, tools.Exit,
-		json.RawMessage(`{"project":"app","instruction":"Fix the parser."}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tu.Exits.Decide(context.Background(), rec.ID, exit.ChoiceDo); err != nil {
-		t.Fatal(err)
-	}
-	if len(started) != 1 {
-		t.Fatalf("started %v", started)
-	}
-	if a, _ := tu.Agents.Get(started[0]); a.Instruction != "Fix the parser." || a.Thread != "bike" {
-		t.Errorf("the agent: %+v", a)
-	}
-	if _, line, ok, _ := tu.Exits.Tell(rec.ID); !ok || !strings.Contains(line, started[0]) {
-		t.Errorf("she learns: %q", line)
-	}
-}
-
 // The person comes back to a door that did not see the thread's last exchange: she is told, and
 // the cards of it still waiting are shown there again (#1).
 func TestComingBackToADoorThatMissedTheExchange(t *testing.T) {
-	tu, f, ps := setup(t, fakeclaude.Script{Result: "ok"})
+	tu, f, _ := setup(t, fakeclaude.Script{Result: "ok"})
 	window := map[string]bool{"desktop": true}
 	tu.Keeps = func(d string) bool { return window[d] }
 	say := func(door, text string) {
@@ -538,40 +385,17 @@ func TestComingBackToADoorThatMissedTheExchange(t *testing.T) {
 	if strings.Contains(prompt(), "# Where they write from") {
 		t.Error("told in the door that keeps everything")
 	}
-	os.MkdirAll(filepath.Join(tu.Paths.Home, reader.SkillsDir), 0o700)
-	os.WriteFile(reader.SkillPath(tu.Paths.Home, "prices"), []byte("description: a price\nreads: web shop.example\nform:\n  price: amount\n"), 0o600)
-	rec, err := tu.Exits.Stop(thread.Thread{Name: "bike", Title: "Bike"}, exit.EngineServer, exit.WebTool, tools.Exit,
-		json.RawMessage(`{"skill":"prices","brief":"The L frame."}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := len(ps.all)
 	say("slack", "hi")
 	p := prompt()
-	for _, want := range []string{"# Where they write from", "They write from Slack", "written in Desktop", "since they last wrote from there", "The 1 card(s)", "a short summary"} {
+	for _, want := range []string{"# Where they write from", "They write from Slack", "written in Desktop", "since they last wrote from there", "a short summary"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, p)
 		}
 	}
-	again := 0
-	for _, c := range ps.all[before:] {
-		if c.ID == rec.ID {
-			again++
-		}
-	}
-	if again != 1 {
-		t.Errorf("the waiting card was shown again %d times", again)
-	}
 	// Right after, the door has seen it: nothing more.
-	before = len(ps.all)
 	say("slack", "and?")
 	if strings.Contains(prompt(), "# Where they write from") {
 		t.Error("told twice")
-	}
-	for _, c := range ps.all[before:] {
-		if c.ID == rec.ID {
-			t.Error("the card was shown again twice")
-		}
 	}
 }
 

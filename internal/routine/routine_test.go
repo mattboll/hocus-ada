@@ -32,3 +32,15 @@ func TestLoad(t *testing.T) {
 		}
 	}
 }
+
+// An older engine's mission, a skill with a schedule, runs as a routine.
+func TestAMissionIsARoutine(t *testing.T) {
+	h := t.TempDir()
+	os.MkdirAll(filepath.Join(h, MissionsDir), 0o700)
+	os.WriteFile(filepath.Join(h, MissionsDir, "news.md"), []byte("description: the week's news\nreads: web\nschedule: Mon 08:00\nthread: work\nbrief:\n  Look at what is new.\n  # kept as written\n"), 0o600)
+	os.WriteFile(filepath.Join(h, MissionsDir, "sort.md"), []byte("description: sort files\nreads: files ~/Downloads\n"), 0o600)
+	ms := Missions(h)
+	if len(ms) != 1 || ms["news"].Schedule != "Mon 08:00" || ms["news"].Thread != "work" || ms["news"].Text != "Look at what is new.\n# kept as written" {
+		t.Errorf("%+v", ms)
+	}
+}

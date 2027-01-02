@@ -30,7 +30,7 @@ func call(args ...string) (int, string, string) {
 func TestHelpAndVersion(t *testing.T) {
 	fakeclaude.Isolate(t) // no command may reach the person's own folder
 	code, out, _ := call("help")
-	for _, c := range []string{"install", "chat", "threads", "status", "door", "clock", "tools", "journal", "version", "help"} {
+	for _, c := range []string{"install", "chat", "threads", "status", "door", "clock", "undo", "journal", "version", "help"} {
 		if !strings.Contains(out, "  "+c+" ") {
 			t.Errorf("help lacks %s", c)
 		}
@@ -197,12 +197,10 @@ func TestChatThreadsStatus(t *testing.T) {
 		!strings.Contains(out, "of 2.00 $") || !strings.Contains(out, "alert at 3.00 $") {
 		t.Errorf("status: %q", out)
 	}
-	// A skill of the person's data is listed, to remove; nothing is deleted.
-	sort := filepath.Join(dir, "memory", "skills", "sort.md")
-	os.MkdirAll(filepath.Dir(sort), 0o700)
-	os.WriteFile(sort, []byte("description: sort files\nreads: files ~/Downloads/*.pdf\nform:\n  kind: choice [a, b]\n"), 0o600)
-	if _, out, _ := call("status", dir); !strings.Contains(out, "Skills refused, to remove: she now reads your data and sends herself") || !strings.Contains(out, sort) {
-		t.Errorf("status with a skill of the person's data: %q", out)
+	// A key of an older engine is ignored, and said; never an error.
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"files": ["~/Documents"], "browser": {"command": ["b"]}}`), 0o600)
+	if code, out, _ := call("status", dir); code != 0 || !strings.Contains(out, "config.json: browser, files no longer read, ignored") {
+		t.Errorf("status with older keys: %d %q", code, out)
 	}
 	// 0 is no limit and no alert, not a budget of nothing.
 	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"daily_budget_usd": 0, "conversation_alert_usd": 0}`), 0o600)

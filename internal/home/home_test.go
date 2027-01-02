@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -141,71 +140,5 @@ func TestConfigRefusesABadDoorName(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"doors": ["../../bin/sh"]}`), 0o600)
 	if _, err := ReadConfig(dir); err == nil {
 		t.Error("a door name that is a path was accepted")
-	}
-}
-
-func TestTheBrowserGoesThroughTheProxy(t *testing.T) {
-	c := Defaults()
-	if err := c.Validate(); err != nil {
-		t.Fatalf("the default: %v", err)
-	}
-	for name, change := range map[string]func(*Config){
-		"no proxy":   func(c *Config) { c.Browser.Command = []string{"browser-mcp", "--profile", "{profile}"} },
-		"no profile": func(c *Config) { c.Browser.Login = []string{"open", "{url}"} },
-		"no tools":   func(c *Config) { c.Browser.Tools = nil },
-		"bad tool":   func(c *Config) { c.Browser.Tools = []string{"a b"} },
-		"bad deny":   func(c *Config) { c.Browser.Deny = []string{"a/b"} },
-		"no login":   func(c *Config) { c.Browser.Login = nil },
-		"without what": func(c *Config) {
-			c.Browser.Without = []string{"domains"}
-		},
-		"without proxy but uses it": func(c *Config) { c.Browser.Without = []string{WithoutProxy} },
-		"without profile but uses it": func(c *Config) {
-			c.Browser.Without = []string{WithoutProfile}
-			c.Browser.Login = nil
-		},
-		"two downloads": func(c *Config) { c.Browser.Downloads = "/tmp/dl" },
-		"a relative downloads": func(c *Config) {
-			c.Browser.Command = []string{"b", "{proxy}", "{profile}"}
-			c.Browser.Downloads = "dl"
-		},
-	} {
-		c := Defaults()
-		change(&c)
-		if err := c.Validate(); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
-func TestABrowserOfYourOwn(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"browser": {
-		"command": ["node", "/opt/browser-mcp/index.js"],
-		"tools": ["navigate", "click"], "deny": ["evaluate"],
-		"without": ["proxy", "profile"], "downloads": "~/Downloads"}}`), 0o600)
-	c, err := ReadConfig(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := c.Browser
-	// Taken whole: none of the default's login, tools or denied tools.
-	if len(b.Login) != 0 || !slices.Equal(b.Tools, []string{"navigate", "click"}) || !slices.Equal(b.Deny, []string{"evaluate"}) {
-		t.Errorf("%+v", b)
-	}
-	h, _ := os.UserHomeDir()
-	if !b.Gives(WithoutProxy) || !b.Gives(WithoutProfile) || b.DownloadsDir() != filepath.Join(h, "Downloads") {
-		t.Errorf("%+v %q", b, b.DownloadsDir())
-	}
-	// Without giving up the proxy, the same command is refused.
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"browser": {
-		"command": ["node", "/opt/browser-mcp/index.js"], "tools": ["navigate"], "without": ["profile"]}}`), 0o600)
-	if _, err := ReadConfig(dir); err == nil || !strings.Contains(err.Error(), "{proxy}") {
-		t.Errorf("no proxy, not given up: %v", err)
-	}
-	// Only the tools changed: the default's other keys stay.
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"browser": {"tools": ["browser_navigate"]}}`), 0o600)
-	if c, err := ReadConfig(dir); err != nil || c.Browser.Command[0] != "npx" || len(c.Browser.Deny) == 0 {
-		t.Errorf("tools only: %+v %v", c.Browser, err)
 	}
 }

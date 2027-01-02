@@ -63,8 +63,6 @@ type Spec struct {
 	Connectors    bool
 	Hook          string            // a steward's check of each call, run by Claude Code before it
 	After         string            // the operator's record of what each call wrote, run after it (#22)
-	ShellNoWrite  []string          // folders given for writing her shell does not write: too big to copy (#22)
-	PromptTool    string            // the MCP tool that asks the person for Claude Code's approvals
 	Env           map[string]string // an agent's own variables: its project's token, its git and gh configuration
 	Dir           string            // the working folder, absolute; her folder when empty
 	Budget        float64           // the most the run may cost, in dollars; none besides the daily budget when 0
@@ -122,14 +120,12 @@ func (s Spec) check() error {
 		return errors.New("a run's folder is absolute and clean")
 	case s.Budget < 0:
 		return errors.New("a run's budget is not negative")
-	case s.Connectors && (!s.Role.LoadsConnectors() || s.MCPConfig != "" && s.Role != Operator):
-		return errors.New("only the operator, a depositor, a steward or an exit loads the account's connectors, and only the operator with servers of its own")
-	case s.Role == Composer && (len(s.Tools) > 0 || len(s.Allow) > 0 || s.MCPConfig != "" || s.Connectors || len(s.AllowedDomains) > 0):
-		return errors.New("a run that writes a brief has no tool, no server and no network")
+	case s.Connectors && !s.Role.LoadsConnectors():
+		return errors.New("only her turn loads the account's connectors")
 	case s.Auto && s.Role != Operator && s.Role != Agent:
 		return errors.New("only her turn and an agent run in auto mode")
-	case s.Connectors && s.Role == Operator && s.Hook == "" && !s.Auto:
-		return errors.New("the operator loads the account's connectors only with the engine's hook")
+	case s.Role == Operator && !s.Auto:
+		return errors.New("her turn runs in auto mode")
 	}
 	return nil
 }
@@ -159,7 +155,7 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (Result, error) {
 	}
 	settings := AutoSettings(spec.Hook, spec.After)
 	if !spec.Auto {
-		settings, err = Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook, After: spec.After, ShellNoWrite: spec.ShellNoWrite})
+		settings, err = Build(r.Paths, SettingsSpec{Role: spec.Role, Allow: spec.Allow, Deny: spec.Deny, AllowedDomains: spec.AllowedDomains, Hook: spec.Hook})
 		if err != nil {
 			return Result{}, err
 		}
@@ -270,9 +266,6 @@ func (r *Runner) args(s Spec, tmp string) []string {
 	if s.MCPConfig != "" {
 		a = append(a, "--mcp-config", s.MCPConfig)
 	}
-	if s.PromptTool != "" {
-		a = append(a, "--permission-prompt-tool", s.PromptTool)
-	}
 	if s.Auto {
 		return a // every built-in tool, nothing allowed by name: auto mode decides
 	}
@@ -298,12 +291,10 @@ func (r *Runner) env(s Spec) ([]string, error) {
 		if s.Role.OwnConfig() && k == "CLAUDE_CONFIG_DIR" {
 			continue
 		}
-		// An agent runs commands: none of your credentials reach them (I18). Nor her shell's
-		// (I23), but the login of her own Claude Code. Not through Claude Code's scrub
-		// (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB): with it, the sandbox let a command write anywhere in
-		// the home folder (docs/security.md § 9).
-		// In auto mode, her shell is the person's, as in their own conversation: nothing is dropped.
-		if s.Role == Agent && Credential(k) || s.Role == Operator && !s.Auto && Credential(k) && !claudeLogin[k] {
+		// An agent runs commands: none of your credentials reach them, its project's token is
+		// given apart. A run that is not in auto mode (the dream, improving) keeps only the login of
+		// its Claude Code. Her turn, in auto mode, is the person's conversation: nothing is dropped.
+		if s.Role == Agent && Credential(k) || !s.Auto && Credential(k) && !claudeLogin[k] {
 			continue
 		}
 		env = append(env, kv)

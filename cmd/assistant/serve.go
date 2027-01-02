@@ -13,27 +13,21 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/mattboll/hocus-ada/internal/agent"
-	"github.com/mattboll/hocus-ada/internal/deposit"
 	"github.com/mattboll/hocus-ada/internal/door"
-	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/improve"
-	"github.com/mattboll/hocus-ada/internal/mcp"
-	"github.com/mattboll/hocus-ada/internal/mission"
 	"github.com/mattboll/hocus-ada/internal/notify"
 	"github.com/mattboll/hocus-ada/internal/operator"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/replaced"
-	"github.com/mattboll/hocus-ada/internal/rights"
 	engine "github.com/mattboll/hocus-ada/internal/run"
 	"github.com/mattboll/hocus-ada/internal/say"
 	"github.com/mattboll/hocus-ada/internal/thread"
-	"github.com/mattboll/hocus-ada/internal/tools"
 	"github.com/mattboll/hocus-ada/internal/turn"
 )
 
@@ -63,13 +57,10 @@ func threadsForDoors(p home.Paths, c home.Config) door.ThreadsFunc {
 	}
 }
 
-// newTurns returns the turns of a folder, posting through the outbox, with approvals through
-// the doors' service.
+// newTurns returns the turns of a folder, posting through the outbox.
 func newTurns(p home.Paths, c home.Config) (*turn.Turns, error) {
 	out := door.OpenOutbox(p.State)
-	t := turn.New(p, c, func(cmd door.Command) { out.Put(cmd) })
-	t.Approvals = true
-	return t, nil
+	return turn.New(p, c, func(cmd door.Command) { out.Put(cmd) }), nil
 }
 
 func cmdServe(args []string, out, errOut io.Writer) int {
@@ -126,22 +117,6 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 	}
 	// A door that keeps the whole conversation needs no catching up (#1).
 	turns.Keeps = svc.Keeps
-	// A click on a proposal: applied under the folder's lock, which an exchange may hold for a
-	// while, so out of the doors' loop.
-	rts := turns.Rights
-	rts.Lock = func() (func(), error) { return turn.Lock(p, true) }
-	// A click on a deposit: done by the engine, under the same lock.
-	deposits := turns.Deposits
-	deposits.Lock = rts.Lock
-	if err := deposits.Recover(); err != nil {
-		logger.Printf("deposits: %v", err)
-	}
-	// A click on one of her calls stopped before it left: made by the engine, under the same lock.
-	exits := turns.Exits
-	exits.Lock = rts.Lock
-	if err := exits.Recover(); err != nil {
-		logger.Printf("exits: %v", err)
-	}
 	svc.Proposal = func(e door.Event) bool {
 		if id, ok := improve.ProposalAsk(e.Ask); ok && improve.PendingProposal(p, id) {
 			out := door.OpenOutbox(p.State)
@@ -150,42 +125,8 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 			}
 			return true
 		}
-		if deposits.Pending(e.Ask) {
-			go func() {
-				if _, err := deposits.Decide(context.Background(), e.Ask, e.Choice); err != nil {
-					logger.Printf("deposit %s: %v", e.Ask, err)
-				}
-			}()
-			return true
-		}
-		if exits.Pending(e.Ask) {
-			go func() {
-				if _, err := exits.Decide(context.Background(), e.Ask, e.Choice); err != nil {
-					logger.Printf("exit %s: %v", e.Ask, err)
-				}
-				if err := turns.Clicked(context.Background(), e.Ask); err != nil {
-					logger.Printf("after the click on %s: %v", e.Ask, err)
-				}
-			}()
-			return true
-		}
-		if !rts.Pending(e.Ask) {
-			return false
-		}
-		go func() {
-			if _, err := rts.Decide(e.Ask, e.Choice); err != nil {
-				logger.Printf("proposal %s: %v", e.Ask, err)
-			}
-			// Her own proposal: she learns the outcome at once and goes on (#76).
-			if err := turns.Clicked(context.Background(), e.Ask); err != nil {
-				logger.Printf("after the click on %s: %v", e.Ask, err)
-			}
-		}()
-		return true
+		return false
 	}
-	// An agent's approvals: its project's policy first, then the person, in its thread.
-	svc.AgentAsk = turns.Agents.Ask
-	svc.AgentAnswered = turns.Agents.Answered
 	svc.Notify = func(cmd door.Command) bool {
 		text := cmd.Headline
 		if text == "" {
@@ -199,16 +140,14 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// For `assistant status`: the doors' service runs while this file names a live process.
+	pidFile := filepath.Join(p.State, ServePIDFile)
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+		logger.Printf("pid: %v", err)
+	}
+	defer os.Remove(pidFile)
 	go stopWhenReplaced(ctx, p, logger, stop)
-	go proposeClassesAgain(p, c, rts, logger)
-	go classifyServers(p, c, rts, logger)
-	go proposeTopics(p, c, rts, logger)
-	go tellCardsDropped(p, c, func(cmd door.Command) { door.OpenOutbox(p.State).Put(cmd) }, logger)
-	go func() {
-		if err := svc.ServeAsks(ctx, door.AskTimeout); err != nil {
-			logger.Printf("approvals: %v", err)
-		}
-	}()
+	go tellLeftOver(p, c, func(cmd door.Command) { door.OpenOutbox(p.State).Put(cmd) }, logger)
 	if err := svc.Run(ctx); err != nil {
 		fmt.Fprintln(errOut, "assistant serve:", err)
 		return 1
@@ -216,144 +155,64 @@ func cmdServe(args []string, out, errOut io.Writer) int {
 	return 0
 }
 
-// classesAgain marks, in the engine's state, that the servers classified before the five classes
-// were proposed again.
-const classesAgain = "classes-proposed-again"
+// ServePIDFile is where, in the engine's state, the doors' service writes its process id.
+const ServePIDFile = "serve.pid"
 
-// proposeClassesAgain proposes once, in the general thread, each server whose classification still
-// says write: as it is read now, write as exit, for the person to correct, keep rules included
-// (step 5 of #80). A server it cannot list now is left for `assistant tools propose`.
-func proposeClassesAgain(p home.Paths, c home.Config, rts *rights.Rights, logger *log.Logger) {
-	flag := filepath.Join(p.State, classesAgain)
+// servePID is the process id of the doors' service of p when it runs, 0 otherwise.
+func servePID(p home.Paths) int {
+	b, err := os.ReadFile(filepath.Join(p.State, ServePIDFile))
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != nil {
+		return 0
+	}
+	return pid
+}
+
+// leftOverTold marks, in the engine's state, that the person was told what an older engine left.
+const leftOverTold = "left-over-told"
+
+// LeftOver are the settings files an older engine read and this one no longer does: they stay
+// where they are, unread (docs/architecture.md § 8).
+var LeftOver = []string{"settings/tools.json", "settings/access.json", "settings/commands.json",
+	"settings/destinations.json", "settings/resources.json", "settings/senders.json", "connectors.json"}
+
+// tellLeftOver tells the person once, in the general thread, which settings files an older engine
+// left that are no longer read, and how many cards it left waiting that are no longer made.
+// Nothing is deleted.
+func tellLeftOver(p home.Paths, c home.Config, post func(door.Command), logger *log.Logger) {
+	flag := filepath.Join(p.State, leftOverTold)
 	if _, err := os.Stat(flag); err == nil {
 		return
 	}
-	names, err := tools.Legacy(p.Home)
-	if err != nil {
-		logger.Printf("classes: %v", err)
-		return
-	}
-	cl, err := tools.Load(p.Home)
-	if err != nil {
-		logger.Printf("classes: %v", err)
-		return
-	}
-	threads, err := thread.List(p.Home, say.Say(c.Lang(), "general"))
-	if err != nil {
-		logger.Printf("classes: %v", err)
-		return
-	}
-	general := thread.Find(threads, door.General)
-	for _, name := range names {
-		if _, err := rts.Propose(general, rights.Proposal{Kind: rights.Tools, Name: name, Content: cl[name].Text(), From: rights.FromEngine}); err != nil {
-			logger.Printf("classes of %s: %v", name, err)
+	var files []string
+	for _, f := range LeftOver {
+		if _, err := os.Stat(filepath.Join(p.Home, f)); err == nil {
+			files = append(files, f)
 		}
 	}
-	if err := os.WriteFile(flag, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600); err != nil {
-		logger.Printf("classes: %v", err)
-	}
-}
-
-// classifyServers classifies, from what each says of its tools, the servers of mcp.json not
-// classified yet, and those classified exactly as the engine proposed them before keep was drawn
-// from the hints (#20): each one the engine may classify alone, the person is told in General. A
-// server it may not classify alone waits for her proposal; one that does not answer is logged.
-func classifyServers(p home.Paths, c home.Config, rts *rights.Rights, logger *log.Logger) {
-	servers, err := mcp.Servers(p.Home)
-	if err != nil {
-		logger.Printf("classify: %v", err)
-		return
-	}
-	threads, err := thread.List(p.Home, say.Say(c.Lang(), "general"))
-	if err != nil {
-		logger.Printf("classify: %v", err)
-		return
-	}
-	general := thread.Find(threads, door.General)
-	for _, name := range mcp.Names(servers) {
-		if !servers[name].Stdio() {
-			continue
-		}
-		unlock, err := rts.Lock()
+	cards := 0
+	for _, f := range []string{filepath.Join(engine.DraftsDir, "drafts.json"), "uses/uses.json", "exits/exits.json",
+		"deposits/deposits.json", "proposals.json"} {
+		n, err := waitingIn(filepath.Join(p.State, f))
 		if err != nil {
-			logger.Printf("classify %s: %v", name, err)
-			return
+			logger.Printf("left over: %v", err)
 		}
-		if _, err := rts.Classify(general, name); err != nil {
-			logger.Printf("classify %s: %v", name, err)
-		}
-		unlock()
+		cards += n
 	}
-}
-
-// topicsProposed marks, in the engine's state, that the names of her notes were proposed once
-// as the topics imagining searches on.
-const topicsProposed = "topics-proposed"
-
-// proposeTopics proposes once, on one card in the general thread, the names of her notes on
-// topics and projects as the topics imagining searches the web on: it no longer reads those names
-// itself, only the list the person approved (docs/architecture.md § 3.3). No adds nothing.
-func proposeTopics(p home.Paths, c home.Config, rts *rights.Rights, logger *log.Logger) {
-	flag := filepath.Join(p.State, topicsProposed)
-	if _, err := os.Stat(flag); err == nil {
-		return
-	}
-	have, err := form.Lists{Home: p.Home}.Items(mission.TopicsList)
-	if err != nil {
-		logger.Printf("topics: %v", err)
-		return
-	}
-	var add []string
-	for _, name := range mission.Notes(p.Home) {
-		if !slices.Contains(have, name) && len(name) <= rights.MaxItem && !strings.HasPrefix(name, "-") {
-			add = append(add, name)
-		}
-	}
-	if len(add) > 0 {
-		threads, err := thread.List(p.Home, say.Say(c.Lang(), "general"))
-		if err != nil {
-			logger.Printf("topics: %v", err)
-			return
-		}
-		if _, err := rts.Propose(thread.Find(threads, door.General), rights.Proposal{Kind: rights.List, Name: mission.TopicsList,
-			Content: strings.Join(add, "\n"), Why: say.Say(c.Lang(), "topics_why"), From: rights.FromEngine}); err != nil {
-			logger.Printf("topics: %v", err)
-		}
-	}
-	if err := os.WriteFile(flag, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600); err != nil {
-		logger.Printf("topics: %v", err)
-	}
-}
-
-// cardsDropped marks, in the engine's state, that the person was told of the drafts and the uses
-// an older engine left waiting.
-const cardsDropped = "cards-dropped-told"
-
-// tellCardsDropped tells the person once, in the general thread, how many drafts and changes to a
-// resource an older engine left waiting: they are no longer made (docs/architecture.md § 11),
-// so they ask her again. A click on one says it is no longer waiting. Nothing is deleted.
-func tellCardsDropped(p home.Paths, c home.Config, post func(door.Command), logger *log.Logger) {
-	flag := filepath.Join(p.State, cardsDropped)
-	if _, err := os.Stat(flag); err == nil {
-		return
-	}
-	drafts, err1 := waitingIn(filepath.Join(p.State, engine.DraftsDir, "drafts.json"))
-	uses, err2 := waitingIn(filepath.Join(p.State, "uses", "uses.json"))
-	if err := errors.Join(err1, err2); err != nil {
-		logger.Printf("old cards: %v", err)
-		return
-	}
-	if drafts+uses > 0 {
-		text := say.Say(c.Lang(), "cards_dropped", drafts, uses)
+	if len(files) > 0 || cards > 0 {
+		text := say.Say(c.Lang(), "left_over", strings.Join(files, ", "), cards)
 		post(door.Command{Type: door.Post, Thread: door.General, Headline: text, Text: text})
 	}
 	if err := os.WriteFile(flag, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600); err != nil {
-		logger.Printf("old cards: %v", err)
+		logger.Printf("left over: %v", err)
 	}
 }
 
 // waitingIn counts the records of an older engine's file still waiting for the person; none when
-// the file is missing.
+// the file is missing or is not a map of records.
 func waitingIn(path string) (int, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -365,8 +224,8 @@ func waitingIn(path string) (int, error) {
 	var all map[string]struct {
 		State string `json:"state"`
 	}
-	if err := json.Unmarshal(b, &all); err != nil {
-		return 0, fmt.Errorf("%s: %w", path, err)
+	if json.Unmarshal(b, &all) != nil {
+		return 0, nil
 	}
 	n := 0
 	for _, r := range all {
@@ -393,44 +252,6 @@ func stopWhenReplaced(ctx context.Context, p home.Paths, logger *log.Logger, sto
 	stop()
 }
 
-func cmdMCPAsk(args []string, _, errOut io.Writer) int {
-	agent, refuse := "", false
-	switch {
-	case len(args) == 3 && args[1] == "--agent" && door.ValidAgent(args[2]):
-		agent = args[2]
-	case len(args) == 2 && args[1] == "--refuse":
-		refuse = true
-	case len(args) != 1:
-		fmt.Fprintln(errOut, "usage: assistant mcp-ask <folder> [--agent <id> | --refuse]")
-		return 2
-	}
-	p, _, err := open(args[0])
-	if err != nil {
-		fmt.Fprintln(errOut, "assistant mcp-ask:", err)
-		return 1
-	}
-	if refuse {
-		// Her own runs ask no one (#110): what reaches this is refused, and logged for the engine.
-		log := func(tool string, input map[string]any) {
-			b, _ := json.Marshal(map[string]any{"at": time.Now().Format(time.RFC3339), "tool": tool, "input": input})
-			f, err := os.OpenFile(filepath.Join(p.State, door.RefusedFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-			if err != nil {
-				return
-			}
-			defer f.Close()
-			f.Write(append(b, '\n'))
-		}
-		if err := door.MCPRefuse(os.Stdin, os.Stdout, log); err != nil {
-			return 1
-		}
-		return 0
-	}
-	if err := door.MCPAsk(os.Stdin, os.Stdout, door.AskSocket(p), agent); err != nil {
-		return 1
-	}
-	return 0
-}
-
 func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	if len(args) != 2 || !door.ValidThread(args[1]) {
 		fmt.Fprintln(errOut, "usage: assistant mcp-operator <folder> <thread>")
@@ -449,26 +270,7 @@ func cmdMCPOperator(args []string, _, errOut io.Writer) int {
 	out := door.OpenOutbox(p.State)
 	post := func(cmd door.Command) { out.Put(cmd) }
 	th := thread.Find(threads, args[1])
-	rts := rights.New(p, c, post)
-	rd := reader.New(p, c, post)
-	rd.ProposeItem = rts.ProposeItem
-	s := &operator.Server{Readers: rd, Thread: th, Agents: agent.New(p, c, post), Propose: func(raw json.RawMessage) (string, error) {
-		var q operator.Proposal
-		if err := json.Unmarshal(raw, &q); err != nil {
-			return "", err
-		}
-		_, err := rts.Propose(th, rights.Proposal{Kind: rights.Kind(q.Kind), Name: q.Name, Content: q.Content, Item: q.Item, Why: q.Why})
-		if err != nil {
-			return "", err
-		}
-		return "Shown to the person, with the exact change. Nothing is written until they say yes; when they decide, you are told at once, in this thread.", nil
-	}}
-	s.Deposit = func(ctx context.Context, resource, file string, values map[string]string) error {
-		return deposit.New(p, c, post).Hers(ctx, th, resource, file, values)
-	}
-	s.Command = func(ctx context.Context, name string, args map[string]string) (string, error) {
-		return runCommand(ctx, p, c, th, name, args)
-	}
+	s := &operator.Server{Thread: th, Agents: agent.New(p, c, post)}
 	s.Undo = func(turn string) (string, error) {
 		if turn == "" {
 			return undoList(p, 20)

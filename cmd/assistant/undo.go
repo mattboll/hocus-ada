@@ -4,86 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/mattboll/hocus-ada/internal/access"
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/journal"
-	"github.com/mattboll/hocus-ada/internal/mark"
 	"github.com/mattboll/hocus-ada/internal/undo"
 )
 
-// writeTools are the file tools that change a file.
-var writeTools = map[string]bool{"Edit": true, "MultiEdit": true, "Write": true, "NotebookEdit": true}
-
-// undoStore is the engine's copies of what she changes outside her folder (#22).
+// undoStore is the engine's copies of what her file tools change outside her folder.
 func undoStore(p home.Paths) *undo.Store { return undo.Open(p.State) }
-
-// writable are the folders given for writing, as the engine resolves them now.
-func writable(p home.Paths, c home.Config) []access.Given {
-	given, _, _ := access.Of(p, c)
-	return access.Writable(given)
-}
-
-// skipSecrets leaves out of the copies the files she can neither read nor change: those that look
-// like secrets by their name.
-func skipSecrets(gs []access.Given) func(string) bool {
-	return func(path string) bool {
-		for _, g := range gs {
-			if g.SecretName(path) {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-// undoBefore keeps, before a call of hers runs, what it may change outside her folder: the file
-// her file tool writes in a folder given for writing, or the folders her shell writes in this
-// turn. It returns why the call is refused, or "": a call whose copy could not be kept does not
-// run (I25).
-func undoBefore(p home.Paths, c home.Config, threadName, turn string, call mark.Call) string {
-	switch {
-	case call.Tool == "Bash":
-		s := undoStore(p)
-		folders, err := s.ShellFolders(turn)
-		if err != nil {
-			return "The engine refuses this command: it could not read which folders your shell writes (" + err.Error() + "). Nothing was run."
-		}
-		if len(folders) == 0 {
-			return ""
-		}
-		recovered, err := s.BeforeShell(folders, turn, threadName, skipSecrets(writable(p, c)))
-		journalChanges(p, recovered)
-		if errors.Is(err, undo.ErrTooBig) {
-			return "The engine refuses this command: " + err.Error() + ". A folder given for writing grew during this turn, and the engine " +
-				"keeps a copy of what your shell may change before it runs. Use your file tools there, which it copies file by file; " +
-				"from the next turn your shell does not write that folder."
-		}
-		if err != nil {
-			return "The engine refuses this command: it could not keep a copy of the folders your shell writes (" + err.Error() + "). Nothing was run."
-		}
-	case writeTools[call.Tool]:
-		t := call.Target(p)
-		for _, g := range writable(p, c) {
-			if t == "" || !within(t, g.Path) {
-				continue
-			}
-			if !undo.ValidTurn(turn) || call.ID == "" {
-				return "The engine refuses: it keeps a copy of " + t + " before you change it, and this call has no turn to keep it under."
-			}
-			if err := undoStore(p).BeforeFile(call.ID, g.Path, t, turn, threadName); err != nil {
-				return "The engine refuses: it could not keep a copy of " + t + " before you change it (" + err.Error() + "). Nothing was changed."
-			}
-			return ""
-		}
-	}
-	return ""
-}
 
 // keeps says whether undo keeps a copy of path: outside her folder, which has its own history,
 // and outside the engine's state (docs/architecture.md § 5.6).
@@ -263,9 +194,4 @@ func cmdUndo(args []string, out, errOut io.Writer) int {
 	}
 	fmt.Fprint(out, text)
 	return 0
-}
-
-func within(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }

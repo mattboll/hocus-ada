@@ -18,11 +18,8 @@ import (
 	"github.com/mattboll/hocus-ada/internal/door"
 	"github.com/mattboll/hocus-ada/internal/dream"
 	"github.com/mattboll/hocus-ada/internal/event"
-	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/home"
 	"github.com/mattboll/hocus-ada/internal/improve"
-	"github.com/mattboll/hocus-ada/internal/mission"
-	"github.com/mattboll/hocus-ada/internal/reader"
 	"github.com/mattboll/hocus-ada/internal/registry"
 	"github.com/mattboll/hocus-ada/internal/routine"
 	"github.com/mattboll/hocus-ada/internal/say"
@@ -74,7 +71,7 @@ func cmdRun(args []string, out, errOut io.Writer) int {
 	}
 	if args[0] == agent.Kind {
 		// An agent, which the operator or the person's answer started.
-		if len(args) < 2 || len(args) > 3 || !door.ValidAgent(args[1]) {
+		if len(args) < 2 || len(args) > 3 || !agent.ValidID(args[1]) {
 			fmt.Fprintln(errOut, usage)
 			return 2
 		}
@@ -281,30 +278,20 @@ func (o ownTurns) watch(ctx context.Context, _ string) (clock.Report, error) {
 	return o.run(ctx, door.General, "the morning watch is due", WatchText)
 }
 
+// ImagineText is what imagining asks of her.
+const ImagineText = "Imagining. From your notes about the person (what they care about, what they work on, the " +
+	"topics they asked you to follow), look on the web for what is new, and give them a few ideas worth their time, " +
+	"each with its source. Nothing if nothing is worth it."
+
 func (o ownTurns) imagine(ctx context.Context, _ string) (clock.Report, error) {
-	topics, err := form.Lists{Home: o.p.Home}.Items(mission.TopicsList)
-	if err != nil {
-		return clock.Report{}, err
-	}
-	if len(topics) == 0 {
-		return clock.Report{State: "nothing to do", Line: "No topic yet."}, nil
-	}
-	return o.run(ctx, door.General, "imagining is due", "Ideas on the person's topics:\n- "+strings.Join(topics, "\n- ")+
-		"\n\nLook on the web for what is new on them, and give them a few ideas worth their time, each with its source. Nothing if nothing is worth it.")
+	return o.run(ctx, door.General, "imagining is due", ImagineText)
 }
 
-// mission runs a skill with a schedule, from before routines, as a routine: its brief is its text.
+// mission runs an older engine's mission, a skill with a schedule, as a routine.
 func (o ownTurns) mission(ctx context.Context, name string) (clock.Report, error) {
-	sk, err := reader.LoadSkill(o.p.Home, name)
-	if err != nil {
-		return clock.Report{}, err
+	r, ok := routine.Missions(o.p.Home)[name]
+	if !ok {
+		return clock.Report{}, fmt.Errorf("no mission %s", name)
 	}
-	if sk.Schedule == "" {
-		return clock.Report{}, fmt.Errorf("the skill %s has no schedule: it is not a mission", name)
-	}
-	text := strings.TrimSpace(sk.Brief)
-	if text == "" {
-		text = sk.Description
-	}
-	return o.run(ctx, cmp.Or(sk.Thread, door.General), fmt.Sprintf("your mission %q is due (%s)", name, sk.Schedule), text)
+	return o.run(ctx, cmp.Or(r.Thread, door.General), fmt.Sprintf("your mission %q is due (%s)", name, r.Schedule), r.Text)
 }

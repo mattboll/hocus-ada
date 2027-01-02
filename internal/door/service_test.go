@@ -1,11 +1,8 @@
 package door_test
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,24 +72,11 @@ func start(t *testing.T) *harness {
 			h.mu.Unlock()
 			return true
 		},
-		// The agent a1 works in the thread agent-a1; its policy allows only "git push origin x".
-		AgentAsk: func(agent, tool string, input map[string]any) (door.AgentAsk, error) {
-			if agent != "a1" {
-				return door.AgentAsk{}, errors.New("no such agent")
-			}
-			return door.AgentAsk{Thread: "agent-a1", Allowed: tool == "Bash" && input["command"] == "git push origin x"}, nil
-		},
-		AgentAnswered: func(agent, choice string) {
-			h.mu.Lock()
-			h.answers = append(h.answers, agent+":"+choice)
-			h.mu.Unlock()
-		},
 		RestartAfter: 100 * time.Millisecond, Tick: 20 * time.Millisecond,
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	go h.svc.Run(ctx)
-	go h.svc.ServeAsks(ctx, 500*time.Millisecond)
 	t.Cleanup(func() { cancel(); time.Sleep(50 * time.Millisecond) })
 	h.fake.WaitFor(t, "hello", func(c []door.Command) bool { return has(c, door.Hello) })
 	return h
@@ -236,223 +220,7 @@ func TestAStrangerIsNotPassedOn(t *testing.T) {
 	}
 }
 
-// mcp drives the approval MCP server like Claude Code does.
-func mcp(t *testing.T, socket string, call map[string]any) map[string]any {
-	return mcpAs(t, socket, "", call)
-}
-
-func mcpAs(t *testing.T, socket, agent string, call map[string]any) map[string]any {
-	return mcpServe(t, func(r io.Reader, w io.Writer) { door.MCPAsk(r, w, socket, agent) }, call)
-}
-
-func mcpServe(t *testing.T, serve func(io.Reader, io.Writer), call map[string]any) map[string]any {
-	inR, inW := io.Pipe()
-	outR, outW := io.Pipe()
-	go serve(inR, outW)
-	enc := json.NewEncoder(inW)
-	dec := bufio.NewScanner(outR)
-	read := func() map[string]any {
-		if !dec.Scan() {
-			t.Fatal("no answer from the MCP server")
-		}
-		var m map[string]any
-		json.Unmarshal(dec.Bytes(), &m)
-		return m
-	}
-	enc.Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-06-18"}})
-	if r := read(); r["result"].(map[string]any)["protocolVersion"] != "2025-06-18" {
-		t.Errorf("initialize: %v", r)
-	}
-	enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
-	enc.Encode(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-	if r := read(); !strings.Contains(mustJSON(r), `"name":"ask"`) {
-		t.Errorf("tools/list: %v", r)
-	}
-	enc.Encode(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": map[string]any{"name": "ask", "arguments": call}})
-	r := read()
-	inW.Close()
-	text := r["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	var decision map[string]any
-	json.Unmarshal([]byte(text), &decision)
-	return decision
-}
-
 func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
-
-// Her own runs ask no one: what reaches their approval tool is refused with a line she can pass
-// on, logged, and never posted to the person (#110).
-func TestHerApprovalToolRefuses(t *testing.T) {
-	var logged []string
-	call := map[string]any{"tool_name": "Read", "input": map[string]any{"file_path": "/elsewhere/a.pdf", "pages": "1"}}
-	d := mcpServe(t, func(r io.Reader, w io.Writer) {
-		door.MCPRefuse(r, w, func(tool string, input map[string]any) { logged = append(logged, tool+" "+mustJSON(input)) })
-	}, call)
-	if d["behavior"] != "deny" || d["message"] != door.Refused {
-		t.Errorf("decision: %v", d)
-	}
-	if len(logged) != 1 || !strings.Contains(logged[0], "Read") || !strings.Contains(logged[0], "/elsewhere/a.pdf") {
-		t.Errorf("logged: %v", logged)
-	}
-}
-
-func TestApprovals(t *testing.T) {
-	h := start(t)
-	socket := door.AskSocket(h.svc.Paths)
-	call := map[string]any{"tool_name": "Edit", "input": map[string]any{"file_path": "/x/memory/a.md", "old_string": "a", "new_string": "b"}}
-	for _, c := range []struct{ answer, behavior string }{{"yes", "allow"}, {"no", "deny"}, {"", "deny"}} {
-		before := count(h.fake.Received(t), func(x door.Command) bool { return x.Ask != "" })
-		done := make(chan map[string]any)
-		go func() { done <- mcp(t, socket, call) }()
-		got := h.fake.WaitFor(t, "the question", func(cs []door.Command) bool {
-			return count(cs, func(x door.Command) bool { return x.Ask != "" }) == before+1
-		})
-		q := got[len(got)-1]
-		if !strings.Contains(q.Text, "/x/memory/a.md") || len(q.Buttons) != 2 {
-			t.Errorf("the question: %+v", q)
-		}
-		if c.answer != "" {
-			h.fake.Send(t, door.Event{Type: door.Answer, Ask: q.Ask, Choice: c.answer})
-		}
-		d := <-done
-		if d["behavior"] != c.behavior {
-			t.Errorf("answer %q gave %v", c.answer, d)
-		}
-	}
-	var mine strings.Builder
-	journal.Print(&mine, journal.OpenYours(h.svc.Paths).Dir(), time.Now().AddDate(0, 0, -1))
-	for _, want := range []string{"Edit: yes", "Edit: no", "Edit: no answer"} {
-		if !strings.Contains(mine.String(), want) {
-			t.Errorf("your journal lacks %q", want)
-		}
-	}
-	if info, err := os.Stat(socket); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("socket: %v %v", info, err)
-	}
-}
-
-func TestAnAgentsApprovals(t *testing.T) {
-	h := start(t)
-	socket := door.AskSocket(h.svc.Paths)
-	bash := func(c string) map[string]any {
-		return map[string]any{"tool_name": "Bash", "input": map[string]any{"command": c}}
-	}
-	asked := func() int { return count(h.fake.Received(t), func(x door.Command) bool { return x.Ask != "" }) }
-	if d := mcpAs(t, socket, "a1", bash("git push origin x")); d["behavior"] != "allow" || asked() != 0 {
-		t.Errorf("what the policy names: %v, %d asked", d, asked())
-	}
-	if d := mcpAs(t, socket, "zz", bash("git push origin x")); d["behavior"] != "deny" || asked() != 0 {
-		t.Errorf("an unknown agent: %v", d)
-	}
-	for _, c := range []struct{ answer, behavior string }{{"yes", "allow"}, {"", "deny"}} {
-		before := asked()
-		done := make(chan map[string]any)
-		go func() { done <- mcpAs(t, socket, "a1", bash("curl https://e.org")) }()
-		got := h.fake.WaitFor(t, "the question", func(cs []door.Command) bool {
-			return count(cs, func(x door.Command) bool { return x.Ask != "" }) == before+1
-		})
-		q := got[len(got)-1]
-		if q.Thread != "agent-a1" || !strings.Contains(q.Label, "from outside") || !strings.Contains(q.Text, "curl") {
-			t.Errorf("the question: %+v", q)
-		}
-		if c.answer != "" {
-			h.fake.Send(t, door.Event{Type: door.Answer, Ask: q.Ask, Choice: c.answer})
-		}
-		if d := <-done; d["behavior"] != c.behavior {
-			t.Errorf("answer %q gave %v", c.answer, d)
-		}
-	}
-	h.mu.Lock()
-	if strings.Join(h.answers, ",") != "a1:yes,a1:" {
-		t.Errorf("answers told: %q", h.answers)
-	}
-	h.mu.Unlock()
-	since := time.Now().AddDate(0, 0, -1)
-	var mine, outside strings.Builder
-	journal.Print(&mine, journal.OpenYours(h.svc.Paths).Dir(), since)
-	journal.Print(&outside, journal.OpenOutside(h.svc.Paths).Dir(), since)
-	if strings.Contains(mine.String(), "curl") || strings.Contains(mine.String(), "git push") {
-		t.Errorf("an agent's request in your journal: %s", mine.String())
-	}
-	for _, want := range []string{"allowed by the project's policy", "refused: no such agent", "Bash: yes", "Bash: no answer", "curl"} {
-		if !strings.Contains(outside.String(), want) {
-			t.Errorf("the outside journal lacks %q: %s", want, outside.String())
-		}
-	}
-}
-
-func TestApprovalWithoutADoorIsANo(t *testing.T) {
-	fakeclaude.Isolate(t)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	r, _ := install.Install(filepath.Join(t.TempDir(), "a"))
-	svc := &door.Service{Paths: r.Paths, Config: home.Defaults(), Outbox: door.OpenOutbox(r.Paths.State)}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go svc.Run(ctx)
-	go svc.ServeAsks(ctx, time.Second)
-	time.Sleep(100 * time.Millisecond)
-	if d := mcp(t, door.AskSocket(r.Paths), map[string]any{"tool_name": "Bash", "input": map[string]any{"command": "ls"}}); d["behavior"] != "deny" {
-		t.Errorf("without a door: %v", d)
-	}
-}
-
-func TestApprovalsFromTheCommandLine(t *testing.T) {
-	fakeclaude.Isolate(t)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	r, _ := install.Install(filepath.Join(t.TempDir(), "a"))
-	c := home.Defaults()
-	c.Language = "en"
-	var mu sync.Mutex
-	var shown []door.Command
-	// No messaging app: the request is shown on the desktop, without buttons.
-	svc := &door.Service{Paths: r.Paths, Config: c, Outbox: door.OpenOutbox(r.Paths.State),
-		Notify: func(cmd door.Command) bool { mu.Lock(); shown = append(shown, cmd); mu.Unlock(); return true }}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go svc.Run(ctx)
-	go svc.ServeAsks(ctx, 5*time.Second)
-	socket := door.AskSocket(r.Paths)
-	time.Sleep(100 * time.Millisecond)
-	if asks, err := door.WaitingAsks(socket); err != nil || len(asks) != 0 {
-		t.Fatalf("%v %v", asks, err)
-	}
-	// What the model can put in the tool's arguments is never an operation.
-	done := make(chan map[string]any)
-	go func() {
-		done <- mcp(t, socket, map[string]any{"tool_name": "Bash", "input": map[string]any{"command": "ls"}, "op": "answer", "id": "a-1", "choice": "yes"})
-	}()
-	var asks []door.WaitingAsk
-	for i := 0; i < 100 && len(asks) == 0; i++ {
-		time.Sleep(20 * time.Millisecond)
-		asks, _ = door.WaitingAsks(socket)
-	}
-	if len(asks) != 1 || !door.ValidAskID(asks[0].ID) || !strings.Contains(asks[0].Text, "ls") ||
-		strings.Contains(asks[0].Text, "assistant approve") || asks[0].Thread != door.General {
-		t.Fatalf("waiting: %+v", asks)
-	}
-	mu.Lock()
-	if len(shown) != 1 || shown[0].Ask != asks[0].ID || !strings.Contains(shown[0].Answer, "assistant approve yes "+asks[0].ID) {
-		t.Errorf("shown on the desktop: %+v", shown)
-	}
-	mu.Unlock()
-	if ok, _ := door.AnswerAsk(socket, asks[0].ID, "maybe"); ok {
-		t.Error("an answer that is neither yes nor no")
-	}
-	if ok, _ := door.AnswerAsk(socket, "a-1", "yes"); ok {
-		t.Error("an unknown id")
-	}
-	if ok, err := door.AnswerAsk(socket, asks[0].ID, "yes"); !ok || err != nil {
-		t.Errorf("yes: %v %v", ok, err)
-	}
-	if d := <-done; d["behavior"] != "allow" {
-		t.Errorf("answered yes from the command line: %v", d)
-	}
-	if ok, _ := door.AnswerAsk(socket, asks[0].ID, "no"); ok {
-		t.Error("answered twice")
-	}
-	if _, err := door.WaitingAsks(filepath.Join(t.TempDir(), "none.sock")); err == nil || !strings.Contains(err.Error(), "not running") {
-		t.Errorf("without the service: %v", err)
-	}
-}
 
 // TestHerAnswerGoesToTheDoorYouUsed checks #1: with two doors, what is said in a thread goes to the
 // door the person last wrote or clicked in it, the main door otherwise; and back to the main door

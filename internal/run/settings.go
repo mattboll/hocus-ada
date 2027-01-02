@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/mattboll/hocus-ada/internal/home"
@@ -24,28 +23,14 @@ const (
 	WebReader Role = "web-reader" // reads the open web, does not act
 	Dream     Role = "dream"      // reads only the person's journal, her memory and the registry
 	Agent     Role = "agent"      // works in a project, reads what it holds, pull requests included
-	// Depositor puts one file in one resource: it reads only typed facts, has no file tool, and
-	// calls one tool that writes (docs/architecture.md § 3.9).
-	Depositor Role = "deposit"
-	// Exiter makes one call the person approved, whole, on a card: it reads only that call, has no
-	// file tool, and calls that one tool, its arguments checked by a hook (docs/architecture.md
-	// § 3.5).
-	Exiter Role = "exit"
-	// Composer writes a web run's brief or an agent's instruction from the person's own messages,
-	// when the conversation that asks read outside content: it reads only those messages, given
-	// by the engine, and has no tool at all (docs/architecture.md § 3.3).
-	Composer Role = "brief"
 )
 
 // Roles lists every role, for tests and checks.
-var Roles = []Role{Operator, Reader, WebReader, Dream, Agent, Depositor, Exiter, Composer}
+var Roles = []Role{Operator, Reader, WebReader, Dream, Agent}
 
-// LoadsConnectors says whether the role may load the account's connectors: those whose
-// permissions allow only one resource's tools, and the operator, whose every call of a server's
-// tool is decided by the engine's hook (docs/architecture.md § 3.5).
-func (r Role) LoadsConnectors() bool {
-	return r == Depositor || r == Exiter || r == Operator
-}
+// LoadsConnectors says whether the role may load the account's connectors: her turn, a Claude
+// conversation of the person's (docs/architecture.md § 2).
+func (r Role) LoadsConnectors() bool { return r == Operator }
 
 func (r Role) valid() bool {
 	for _, x := range Roles {
@@ -62,9 +47,6 @@ func (r Role) IsReader() bool { return r == Reader || r == WebReader }
 // OwnConfig says whether the role's Claude Code has a configuration folder of its own, out of
 // every run's reach, with its own token: the roles that read outside content (I14).
 func (r Role) OwnConfig() bool { return r.IsReader() || r == Agent }
-
-// checked says whether each call of the role's runs is checked by a hook of the engine.
-func (r Role) checked() bool { return r == Exiter }
 
 // Settings is the Claude Code settings file of a run.
 type Settings struct {
@@ -220,13 +202,7 @@ type SettingsSpec struct {
 	Allow          []string // permission rules the role needs, checked against the floor
 	Deny           []string // tools denied besides the floor's: her servers' tools not classified read
 	AllowedDomains []string // the network the sandbox lets through
-	Hook           string   // a command that checks each tool call before it runs: a steward's, the operator's, the dream's
-	// After is a command run after each call of her file tools and her shell: it records what
-	// they changed outside her folder, to be taken back (#22). The operator's only.
-	After string
-	// ShellNoWrite are folders given for writing her shell does not write: too big for the engine
-	// to keep a copy of before each command (#22). Her file tools still write them.
-	ShellNoWrite []string
+	Hook           string   // a command that checks each tool call before it runs: the dream's
 }
 
 // AutoSettings are the settings of a run in auto mode (docs/architecture.md § 2): no floor, no
@@ -273,26 +249,7 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 		}
 		deny = append(deny, d)
 	}
-	if s.Role == Operator && len(s.AllowedDomains) > 0 {
-		// Her shell has no network: a command that reached it would be an exit no card shows (I23).
-		return Settings{}, errors.New("her run has no network: her shell's is closed")
-	}
-	var denyRead, denyWrite, allowRead, allowWrite []string
-	if len(s.ShellNoWrite) > 0 && s.Role != Operator {
-		return Settings{}, errors.New("only her shell writes the folders given for writing")
-	}
-	if s.Role == Operator {
-		// Her shell writes in her folder, never her memory: what a command read could reach her
-		// clean notes, and the hook does not see what it writes (I23). Her file tools write it,
-		// each call decided by the hook.
-		denyWrite = append(denyWrite, sandboxPath(filepath.Join(p.Home, "memory")))
-		// It reads what her file tools read: her folder and the folders given to her, what looks
-		// like a secret in them left out; the rest of the people's folders is closed to it.
-		denyRead, allowRead = shellReads(s)
-		// It writes the folders given for writing her file tools write, but those too big to keep
-		// a copy of, and never what looks like a secret in them (#23).
-		allowWrite, denyWrite = shellWrites(p, s, denyWrite)
-	}
+	var denyRead, denyWrite []string
 	for _, g := range f.NoRead {
 		deny = append(deny, rule("Read", g), rule("Edit", g))
 		denyRead = append(denyRead, sandboxPath(g.path))
@@ -304,24 +261,10 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 	}
 	var hooks map[string][]HookMatcher
 	switch {
-	case s.Hook != "" && !s.Role.checked() && s.Role != Operator && s.Role != Dream:
-		return Settings{}, errors.New("only a steward's, an exit's, the operator's and the dream's calls are checked by a hook")
-	case s.Role.checked() && s.Hook == "":
-		return Settings{}, fmt.Errorf("a %s's calls are checked by a hook", s.Role)
+	case s.Hook != "" && s.Role != Dream:
+		return Settings{}, errors.New("only the dream's calls are checked by a hook")
 	case s.Hook != "":
-		// The operator's hook may copy a folder given for writing before her shell's first command
-		// there: it has more time.
-		timeout := 30
-		if s.Role == Operator {
-			timeout = 120
-		}
-		hooks = map[string][]HookMatcher{"PreToolUse": {{Matcher: "*", Hooks: []Hook{{Type: "command", Command: s.Hook, Timeout: timeout}}}}}
-	}
-	if s.After != "" {
-		if s.Role != Operator || s.Hook == "" {
-			return Settings{}, errors.New("only the operator's calls are recorded after they run")
-		}
-		hooks["PostToolUse"] = []HookMatcher{{Matcher: AfterMatcher, Hooks: []Hook{{Type: "command", Command: s.After, Timeout: 120}}}}
+		hooks = map[string][]HookMatcher{"PreToolUse": {{Matcher: "*", Hooks: []Hook{{Type: "command", Command: s.Hook, Timeout: 30}}}}}
 	}
 	return Settings{
 		Hooks: hooks,
@@ -337,65 +280,10 @@ func Build(p home.Paths, s SettingsSpec) (Settings, error) {
 			AutoAllowBashIfSandboxed: s.Role != Agent,
 			AllowUnsandboxedCommands: false,
 			FailIfUnavailable:        true,
-			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead, AllowRead: allowRead, AllowWrite: allowWrite},
+			Filesystem:               Filesystem{DenyWrite: denyWrite, DenyRead: denyRead},
 			Network:                  Network{AllowedDomains: orEmpty(s.AllowedDomains)},
 		},
 	}, nil
-}
-
-// AfterMatcher are the tools whose calls are recorded after they run: those that write files.
-const AfterMatcher = "Bash|Edit|Write|MultiEdit|NotebookEdit"
-
-// closedToHerShell are where people keep their files: her shell reads none of them, but the
-// folders her file tools read (I23).
-var closedToHerShell = []string{"/home", "/root", "/mnt", "/media", "/srv", "/var/mail", "/run/user"}
-
-// shellReads are, for her shell, the folders closed to it, and those opened again: the folders
-// her file tools read, from their allow rules, and inside them what their deny rules leave out.
-func shellReads(s SettingsSpec) (deny, allow []string) {
-	deny = append(deny, closedToHerShell...)
-	if user, err := os.UserHomeDir(); err == nil && !slices.ContainsFunc(closedToHerShell, func(c string) bool { return within(user, c) }) {
-		deny = append(deny, user)
-	}
-	for _, a := range s.Allow {
-		if path, ok := absoluteRule("Read", a); ok {
-			allow = append(allow, strings.TrimSuffix(path, "/**"))
-		}
-	}
-	for _, d := range s.Deny {
-		if path, ok := absoluteRule("Read", d); ok {
-			deny = append(deny, path)
-		}
-	}
-	return deny, allow
-}
-
-// shellWrites are, for her shell, the folders opened for writing, from her file tools' allow rules,
-// and those closed: the ones too big to keep a copy of, and what her file tools' deny rules keep
-// from writing.
-func shellWrites(p home.Paths, s SettingsSpec, deny []string) (allow, _ []string) {
-	for _, a := range s.Allow {
-		// Her folder is her shell's working folder already; her memory in it stays closed.
-		if path, ok := absoluteRule("Edit", a); ok && !within(path, p.Home) {
-			allow = append(allow, strings.TrimSuffix(path, "/**"))
-		}
-	}
-	deny = append(deny, s.ShellNoWrite...)
-	for _, d := range s.Deny {
-		if path, ok := absoluteRule("Edit", d); ok {
-			deny = append(deny, path)
-		}
-	}
-	return allow, deny
-}
-
-// absoluteRule is the absolute path of a permission rule of tool written on one ("Tool(//…)").
-func absoluteRule(tool, rule string) (string, bool) {
-	inner, ok := strings.CutPrefix(rule, tool+"(//")
-	if !ok || !strings.HasSuffix(inner, ")") {
-		return "", false
-	}
-	return "/" + strings.TrimSuffix(inner, ")"), true
 }
 
 // rule writes a permission rule on an absolute path: Claude Code reads "//" as the root of the

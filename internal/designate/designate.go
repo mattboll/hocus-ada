@@ -23,7 +23,6 @@ import (
 	"github.com/mattboll/hocus-ada/internal/form"
 	"github.com/mattboll/hocus-ada/internal/mcp"
 	"github.com/mattboll/hocus-ada/internal/registry"
-	"github.com/mattboll/hocus-ada/internal/tools"
 )
 
 // File is the designations, in her folder.
@@ -56,6 +55,8 @@ type Designations map[string]Designation
 var (
 	nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 	toolRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+	// serverRE names a server of mcp.json; a connector's name starts with claude_ai_.
+	serverRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // ValidName says whether name can name a designation.
@@ -64,7 +65,7 @@ func ValidName(name string) bool { return nameRE.MatchString(name) }
 // Check refuses a designation that is not well formed.
 func (d Designation) Check() error {
 	switch {
-	case !tools.ValidServer(d.Server) || tools.IsConnector(d.Server):
+	case !serverRE.MatchString(d.Server) || strings.Contains(d.Server, "__") || strings.HasPrefix(d.Server, "claude_ai_"):
 		return fmt.Errorf("a designation's server is a server of mcp.json, not %q", d.Server)
 	case !toolRE.MatchString(d.Tool):
 		return fmt.Errorf("%q is not a tool's name", d.Tool)
@@ -90,22 +91,6 @@ func (d Designation) Check() error {
 		if _, err := parsePath(d.Attachments); err != nil {
 			return fmt.Errorf("attachments: %w", err)
 		}
-	}
-	return nil
-}
-
-// CheckTools refuses a designation whose tool is not classified read on a server of the
-// person's data (I12, I5).
-func (d Designation) CheckTools(c tools.Classification) error {
-	s, ok := c[d.Server]
-	if !ok {
-		return fmt.Errorf("the server %s is not classified yet (assistant tools propose %s)", d.Server, d.Server)
-	}
-	if s.Family != tools.Data {
-		return fmt.Errorf("the server %s reads the open web: a designation is on a server of your data", d.Server)
-	}
-	if s.Tools[d.Tool] != tools.Read {
-		return fmt.Errorf("the tool %s of %s is not classified read", d.Tool, d.Server)
 	}
 	return nil
 }
@@ -369,13 +354,6 @@ func (r *Runs) Run(ctx context.Context, name string) (handed, dropped int, err e
 	d, ok := ds[name]
 	if !ok {
 		return 0, 0, fmt.Errorf("no designation %s in %s", name, File)
-	}
-	c, err := tools.Load(r.Home)
-	if err != nil {
-		return 0, 0, err
-	}
-	if err := d.CheckTools(c); err != nil {
-		return 0, 0, err
 	}
 	find := r.Find
 	if find == nil {
